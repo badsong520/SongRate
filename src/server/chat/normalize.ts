@@ -121,7 +121,7 @@ export function parseTwitchPrivmsg(line: string): ChatEvent | null {
 
 export function parseBilibiliDanmaku(payload: unknown): ChatEvent | null {
   const obj = asRecord(payload);
-  if (!obj || obj.cmd !== "DANMU_MSG") return null;
+  if (!obj || typeof obj.cmd !== "string" || !(obj.cmd === "DANMU_MSG" || obj.cmd.startsWith("DANMU_MSG:"))) return null;
   const info = obj.info;
   if (!Array.isArray(info)) return null;
   const message = typeof info[1] === "string" ? info[1] : "";

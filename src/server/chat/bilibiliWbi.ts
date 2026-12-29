@@ -71,6 +71,12 @@ export async function ensureBilibiliCookie(sessdata = ""): Promise<string> {
   return buildBilibiliCookie(cachedBuvid3, sessdata);
 }
 
+/** Current buvid3 (fetched from bilibili.com, or a generated fallback). */
+export async function getBilibiliBuvid(sessdata = ""): Promise<string> {
+  await ensureBilibiliCookie(sessdata);
+  return cachedBuvid3;
+}
+
 export async function getBilibiliLoginUid(sessdata = ""): Promise<number> {
   if (!sessdata.trim()) return 0;
   try {
@@ -114,11 +120,52 @@ export async function resolveRoomId(roomId: string, sessdata = ""): Promise<numb
   throw new Error(`Unable to resolve Bilibili room ${roomId}`);
 }
 
+export interface DanmuHost {
+  host: string;
+  port: number;
+}
+
 export interface DanmuInfo {
   token: string;
   host: string;
   port: number;
+  hosts: Array<{ host: string; port: number }>;
   cookie: string;
+}
+
+const FALLBACK_DANMU_HOST: DanmuHost = { host: "broadcastlv.chat.bilibili.com", port: 443 };
+
+function parsePort(value: unknown): number | null {
+  if (value === undefined || value === null || value === 0) return 443;
+  const port = typeof value === "number" ? value : typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value) : NaN;
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null;
+}
+
+function collectDanmuHosts(hostList: unknown): DanmuHost[] {
+  const hosts: DanmuHost[] = [];
+  const seen = new Set<string>();
+  const add = (entry: DanmuHost) => {
+    const key = entry.host + ":" + entry.port;
+    if (seen.has(key)) return;
+    seen.add(key);
+    hosts.push(entry);
+  };
+  if (Array.isArray(hostList)) {
+    for (const item of hostList) {
+      if (!item || typeof item !== "object") continue;
+      const record = item as { host?: unknown; wss_port?: unknown };
+      if (typeof record.host !== "string") continue;
+      const host = record.host.trim().toLowerCase();
+      if (!host || host.length > 253 || !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(host)) continue;
+      const port = parsePort(record.wss_port);
+      if (port === null) continue;
+      // Keep the generic default server as the final fallback.
+      if (host === FALLBACK_DANMU_HOST.host && port === FALLBACK_DANMU_HOST.port) continue;
+      add({ host, port });
+    }
+  }
+  add({ ...FALLBACK_DANMU_HOST });
+  return hosts;
 }
 
 export async function getDanmuInfo(roomId: number, sessdata = ""): Promise<DanmuInfo> {
@@ -132,18 +179,19 @@ export async function getDanmuInfo(roomId: number, sessdata = ""): Promise<Danmu
   const json = (await response.json()) as {
     code?: number;
     message?: string;
-    data?: { token?: string; host_list?: Array<{ host: string; wss_port: number }> };
+    data?: { token?: string; host_list?: unknown };
   };
   if (json.code !== 0 || !json.data?.token) {
     throw new Error(
       `getDanmuInfo failed (${json.code ?? "unknown"} ${json.message || ""}). WBI signing is required.`,
     );
   }
-  const host = json.data.host_list?.[0];
+  const hosts = collectDanmuHosts(json.data.host_list);
   return {
     token: json.data.token,
-    host: host?.host || "broadcastlv.chat.bilibili.com",
-    port: host?.wss_port || 443,
+    host: hosts[0]!.host,
+    port: hosts[0]!.port,
+    hosts,
     cookie,
   };
 }

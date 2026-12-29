@@ -9,11 +9,14 @@ import {
 import { extractRoomId, type ConnectPlatform } from "../../shared/roomId";
 import { formatSessionRanking } from "../../shared/leaderboardText";
 import { buildOverlaySearch, buildOverlayUrl } from "../../shared/overlayUrl";
+import { resolveDistributionMode } from "../../shared/distribution";
+import { normalizeRatingLayout } from "../../shared/ratingStyle";
+import { buildWebBridgeUserscript } from "../../shared/webBridgeScript";
 import { EMPTY_MODULE_POSITIONS } from "../../shared/modulePositions";
 import type { AppSettings, LiveState } from "../../shared/types";
 import { htmlLang } from "../../shared/language";
 import { connectLive, fetchSettings, fetchState, post, saveSettings } from "../shared/api";
-import { localizeStatus, t, type Copy } from "../shared/i18n";
+import { localizeReason, localizeStatus, t, type Copy } from "../shared/i18n";
 
 type Backdrop = "moonlit" | "ocean" | "preview" | "grid";
 
@@ -75,6 +78,28 @@ export function DashboardApp() {
   }, []);
 
   const copy = t(draft?.language ?? "zh");
+  const demoMode = state?.demoMode === true;
+  const demoTransport = demoMode;
+
+  const showToast = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast((current) => (current === message ? "" : current)), 3500);
+  };
+
+  const describeError = (result: { error?: string; reason?: string; status: number }) => {
+    if (result.reason === "no-track") return copy.errNoTrack;
+    if (result.reason === "already-active") return copy.errAlreadyActive;
+    if (result.reason === "no-active-rating") return copy.errNoActiveRating;
+    if (result.status === 403) return copy.errSimDisabled;
+    return `${copy.errRequestFailed}${result.error ? `：${result.error}` : ""}`;
+  };
+
+  const runAction = async (path: string, body?: unknown, successMessage?: string) => {
+    const result = await post(path, body);
+    if (!result.ok) showToast(describeError(result));
+    else if (successMessage) showToast(successMessage);
+    return result;
+  };
   const overlayUrl = useMemo(() => {
     if (!draft) return state?.overlayUrl ?? "http://127.0.0.1:8787/overlay";
     const origin = state?.overlayUrl ? new URL(state.overlayUrl).origin : location.origin;
@@ -239,26 +264,50 @@ export function DashboardApp() {
           </div>
           <PreviewStage backdrop={backdrop} src={overlaySrc} title={copy.previewFrame} />
           <div className="rehearsal">
-            <div className="media-pill">
-              <button aria-label={copy.prevTrack} onClick={() => void post("/api/sim/track", { action: "prev" })}>‹</button>
-              <button aria-label={copy.pause} onClick={() => void post("/api/sim/track", { action: "pause" })}>
-                {state.playback.state === "paused" ? "▶" : "❚❚"}
-              </button>
-              <button aria-label={copy.nextTrack} onClick={() => void post("/api/sim/track", { action: "next" })}>›</button>
-            </div>
+            {demoTransport && (
+              <div className="media-pill">
+                <button aria-label={copy.prevTrack} onClick={() => void runAction("/api/sim/track", { action: "prev" })}>‹</button>
+                <button aria-label={copy.pause} onClick={() => void runAction("/api/sim/track", { action: "pause" })}>
+                  {state.playback.state === "paused" ? "▶" : "❚❚"}
+                </button>
+                <button aria-label={copy.nextTrack} onClick={() => void runAction("/api/sim/track", { action: "next" })}>›</button>
+              </div>
+            )}
             <div className="action-pills">
-              <button className="action-pill" onClick={() => void post("/api/rating/trigger")}>{copy.startRating}</button>
-              <button className="action-pill" onClick={() => void post("/api/sim/viewers", { count: 30 })}>{copy.simulateVotes}</button>
+              <button className="action-pill" onClick={() => void runAction("/api/rating/trigger")}>{copy.startRating}</button>
+              <button
+                className="action-pill"
+                disabled={state.phase !== "rating"}
+                onClick={() => void runAction("/api/rating/finish", undefined, copy.settledEarlyToast)}
+              >
+                {copy.settleEarly}
+              </button>
+              <button
+                className="action-pill"
+                disabled={state.phase !== "rating"}
+                onClick={() => void runAction("/api/rating/skip", undefined, copy.skippedToast)}
+              >
+                {copy.skipRating}
+              </button>
+              {demoMode && (
+                <button className="action-pill demo-only" onClick={() => void runAction("/api/sim/viewers", { count: 30 })}>
+                  {copy.simulateVotes}
+                </button>
+              )}
+              {demoMode && <span className="demo-badge">{copy.demoModeBadge}</span>}
             </div>
             <label className="board-switch">
               <span>{copy.expandBoard}</span>
               <Switch
                 checked={state.leaderboardVisible}
-                onChange={(visible) => void post("/api/overlay/leaderboard", { visible })}
+                onChange={(visible) => void runAction("/api/overlay/leaderboard", { visible })}
               />
             </label>
           </div>
+          <LeaderboardTable copy={copy} state={state} />
         </section>
+
+        <RecentChatPanel copy={copy} state={state} />
 
         <section className="display-panel studio-panel">
           <h2>{copy.displayTitle}</h2>
@@ -278,11 +327,64 @@ export function DashboardApp() {
             checked={draft.overlay.showRating}
             onMaster={(showRating) => patchOverlay({ showRating })}
           >
-            <ToggleRow
-              label={copy.showDistribution}
-              checked={(draft.overlay.distributionMode ?? "curve") !== "off"}
-              onChange={(on) => patchOverlay({ distributionMode: on ? "curve" : "off", showDistribution: on })}
+            <ChoiceRow
+              label={copy.ratingLayout}
+              value={normalizeRatingLayout(draft.overlay.ratingLayout)}
+              options={[
+                ["card", copy.ratingLayoutCard],
+                ["standalone-bare", copy.ratingLayoutBare],
+                ["standalone-glass", copy.ratingLayoutGlass],
+              ]}
+              onChange={(ratingLayout) => patchOverlay({ ratingLayout })}
             />
+            {normalizeRatingLayout(draft.overlay.ratingLayout) === "card" && (
+              <ChoiceRow
+                label={copy.ratingStyle}
+                value={
+                  (draft.overlay.ratingStyle ?? "card") !== "card"
+                    ? draft.overlay.ratingStyle
+                    : resolveDistributionMode(draft.overlay.distributionMode, draft.overlay.showDistribution) === "off"
+                      ? "off"
+                      : "curve"
+                }
+                options={[
+                  ["curve", copy.ratingStyleCurve],
+                  ["line-bare", copy.ratingStyleLineBare],
+                  ["line-glass", copy.ratingStyleLineGlass],
+                  ["off", copy.ratingStyleOff],
+                ]}
+                onChange={(view: string) => {
+                  if (view === "line-bare" || view === "line-glass") {
+                    patchOverlay({ ratingStyle: view });
+                  } else if (view === "curve" || view === "off") {
+                    patchOverlay({
+                      ratingStyle: "card",
+                      distributionMode: view,
+                      showDistribution: view !== "off",
+                    });
+                  }
+                }}
+              />
+            )}
+            {(normalizeRatingLayout(draft.overlay.ratingLayout) !== "card" ||
+              (draft.overlay.ratingStyle ?? "card") !== "card") && (
+              <ChoiceRow
+                label={copy.ratingIndicator}
+                value={draft.overlay.ratingIndicator ?? "dot"}
+                options={[
+                  ["dot", copy.ratingIndicatorDot],
+                  ["rocket", copy.ratingIndicatorRocket],
+                ]}
+                onChange={(ratingIndicator) => patchOverlay({ ratingIndicator })}
+              />
+            )}
+            {normalizeRatingLayout(draft.overlay.ratingLayout) !== "card" && (
+              <ToggleRow
+                label={copy.ratingLineShowMeta}
+                checked={draft.overlay.ratingLineShowMeta !== false}
+                onChange={(ratingLineShowMeta) => patchOverlay({ ratingLineShowMeta })}
+              />
+            )}
           </GroupCard>
           <GroupCard
             title={copy.sessionBoard}
@@ -410,6 +512,38 @@ function ToggleRow({
   );
 }
 
+function ChoiceRow<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: ReadonlyArray<readonly [T, string]>;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="choice-row">
+      <span className="choice-label">{label}</span>
+      <div className="scale-pills choice-pills" role="radiogroup" aria-label={label}>
+        {options.map(([id, text]) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={value === id}
+            className={value === id ? "on" : ""}
+            onClick={() => onChange(id)}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function GroupCard({
   title,
   checked,
@@ -456,6 +590,7 @@ function ConnectModal({
       void onCommit({ connections });
     }, 280);
   };
+  const [connectError, setConnectError] = useState("");
   const status = state.adapters.find((item) => item.id === platform);
   const connected = status?.status === "connected";
   const value = roomLabel(platform, draft);
@@ -493,7 +628,9 @@ function ConnectModal({
     if (platform === "twitch") connections.twitchChannel = extracted;
     if (platform === "tiktok") connections.tiktokUsername = extracted;
     await onCommit({ connections });
-    await post("/api/chat/connect", { platform, connections });
+    const result = await post("/api/chat/connect", { platform, connections });
+    if (!result.ok) setConnectError(result.error || copy.errRequestFailed);
+    else setConnectError("");
   };
 
   const roomFieldLabel =
@@ -577,6 +714,16 @@ function ConnectModal({
             <i className={status?.status || "disconnected"} />
             {localizeStatus(status?.detail, draft.language)}
           </span>
+          {status?.diagnostics && (
+            <dl className="adapter-diagnostics">
+              <div><dt>{copy.diagAuthMode}</dt><dd>{status.diagnostics.authMode === "authenticated" ? copy.diagAuthenticated : copy.diagAnonymous}</dd></div>
+              <div><dt>{copy.diagPackets}</dt><dd>{status.diagnostics.packetsReceived}</dd></div>
+              <div><dt>{copy.diagDanmu}</dt><dd>{status.diagnostics.danmuCount}</dd></div>
+              <div><dt>{copy.diagLastMessage}</dt><dd>{status.diagnostics.lastMessageAt ? new Date(status.diagnostics.lastMessageAt).toLocaleTimeString() : copy.diagNone}</dd></div>
+              <div><dt>{copy.diagLastError}</dt><dd className={status.diagnostics.lastError ? "has-error" : ""}>{status.diagnostics.lastError || copy.diagNone}</dd></div>
+            </dl>
+          )}
+          {connectError && <p className="helper error-text">{connectError}</p>}
           {connected ? (
             <button className="disconnect" onClick={() => void post("/api/chat/disconnect", { platform })}>
               {copy.disconnectLive}
@@ -906,7 +1053,9 @@ function SettingsDrawer({
               ["demo", copy.demo],
               ["now-playing", copy.nowPlayingService],
               ["smtc", copy.smtc],
-            ] as const).map(([id, label]) => (
+            ] as const)
+              .filter(([id]) => state.demoMode === true || id !== "demo")
+              .map(([id, label]) => (
               <button
                 key={id}
                 className={draft.musicSource === id ? "on" : ""}
@@ -923,6 +1072,7 @@ function SettingsDrawer({
               <a href={NOW_PLAYING_RELEASES} target="_blank" rel="noreferrer">{copy.nowPlayingDownload}</a>
             </p>
           )}
+          <WebBridgeCopyButton copy={copy} />
           {(draft.musicSource === "now-playing" || draft.musicSource === "auto") && (
             <label>
               {copy.nowPlayingPort}
@@ -936,6 +1086,30 @@ function SettingsDrawer({
 
         <section>
           <h3>{copy.ratingRules}</h3>
+          <div className="timing-setting">
+            <span className="field-label">{copy.ratingTiming}</span>
+            <div className="source-seg timing-seg" role="radiogroup" aria-label={copy.ratingTiming}>
+              {([
+                ["during-song", copy.ratingTimingDuring],
+                ["after-song", copy.ratingTimingAfter],
+              ] as const).map(([id, label]) => {
+                const current = draft.rating.ratingTimingMode === "during-song" ? "during-song" : "after-song";
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={current === id}
+                    className={current === id ? "on" : ""}
+                    onClick={() => setRating({ ratingTimingMode: id })}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            {draft.rating.ratingTimingMode === "during-song" && <p className="helper">{copy.ratingTimingHint}</p>}
+          </div>
           <Stepper
             label={copy.ratingDurationShort}
             value={draft.rating.ratingDurationSec}
@@ -1048,6 +1222,144 @@ function Stepper({
         <b>{value}{unit ?? ""}</b>
         <button onClick={() => onChange(clamp(value + 1))}>+</button>
       </div>
+    </div>
+  );
+}
+
+function LeaderboardTable({ copy, state }: { copy: Copy; state: LiveState }) {
+  const entries = state.leaderboard;
+  const active = state.rating;
+  const provisional = active && active.voterCount >= 1 ? active : null;
+  return (
+    <div className="board-table-wrap">
+      <h2>{copy.boardTableTitle}</h2>
+      <table className="board-table">
+        <thead>
+          <tr>
+            <th>{copy.boardRank}</th>
+            <th>{copy.boardTrack}</th>
+            <th>{copy.boardScore}</th>
+            <th>{copy.boardVotes}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.length === 0 && !provisional && (
+            <tr>
+              <td colSpan={4} className="board-empty">{copy.boardEmpty}</td>
+            </tr>
+          )}
+          {entries.map((entry) => (
+            <tr key={entry.sessionId}>
+              <td>#{entry.rank}</td>
+              <td>
+                <b>{entry.track.title}</b>
+                <span>{entry.track.artist}</span>
+              </td>
+              <td>{entry.average === null ? "—" : entry.average.toFixed(1)}</td>
+              <td>{entry.voterCount}</td>
+            </tr>
+          ))}
+          {provisional && (
+            <tr className="provisional" key={provisional.sessionId}>
+              <td>{copy.boardProvisional}</td>
+              <td>
+                <b>{provisional.track.title}</b>
+                <span>{provisional.track.artist}</span>
+              </td>
+              <td>{provisional.average === null ? "—" : provisional.average.toFixed(1)}</td>
+              <td>{provisional.voterCount}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const CHAT_FEED_LIVE_MS = 3000;
+
+function RecentChatPanel({ copy, state }: { copy: Copy; state: LiveState }) {
+  const [, forceTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => forceTick((n) => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const last = state.lastChatReceivedAt ?? null;
+  const live = last !== null && Date.now() - last <= CHAT_FEED_LIVE_MS;
+  const messages = (state.recentMessages ?? []).slice(-5).reverse();
+  return (
+    <section className="chat-feed-panel studio-panel" aria-live="polite">
+      <div className="chat-feed-head">
+        <h2>{copy.chatFeedTitle}</h2>
+        <span className={`chat-feed-status ${live ? "live" : ""}`}>
+          <i className="chat-feed-dot" aria-hidden="true" />
+          {live ? copy.chatFeedLive : copy.chatFeedWaiting}
+        </span>
+      </div>
+      <p className="chat-feed-last">
+        {copy.chatFeedLastReceived} {last !== null ? new Date(last).toLocaleTimeString() : copy.chatFeedNever}
+      </p>
+      {messages.length === 0 ? (
+        <p className="helper">{copy.chatFeedEmpty}</p>
+      ) : (
+        <ul className="chat-feed-list">
+          {messages.map((entry) => (
+            <li key={entry.id} className={entry.accepted ? "accepted" : ""}>
+              <span className={`chat-feed-platform platform-${entry.platform}`}>{entry.platform}</span>
+              <span className="chat-feed-user" title={entry.username}>{entry.username}</span>
+              <span className="chat-feed-text" title={entry.message}>{entry.message}</span>
+              <span className="chat-feed-result">
+                {entry.parsedScore !== null ? (
+                  <b className="chat-feed-score">{entry.parsedScore}</b>
+                ) : null}
+                <span className="chat-feed-reason">
+                  {entry.parsedScore === null && !entry.reason
+                    ? copy.chatFeedNoScore
+                    : localizeReason(entry.reason, copy)}
+                </span>
+              </span>
+              <time>{new Date(entry.timestamp).toLocaleTimeString()}</time>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="helper chat-feed-tip">{copy.chatFeedTip}</p>
+    </section>
+  );
+}
+
+function WebBridgeCopyButton({ copy }: { copy: Copy }) {
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const copyScript = async () => {
+    const script = buildWebBridgeUserscript(window.location.origin);
+    try {
+      await navigator.clipboard.writeText(script);
+      setStatus("copied");
+    } catch {
+      // Fallback for contexts where the async clipboard API is unavailable.
+      const area = document.createElement("textarea");
+      area.value = script;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      area.remove();
+      setStatus(ok ? "copied" : "failed");
+    }
+    window.setTimeout(() => setStatus("idle"), 2200);
+  };
+  return (
+    <div className="web-bridge-copy">
+      <button type="button" className="subtle-pill web-bridge-btn" onClick={() => void copyScript()}>
+        {status === "copied" ? copy.webBridgeCopied : status === "failed" ? copy.webBridgeCopyFailed : copy.copyWebBridge}
+      </button>
+      <p className="helper">{copy.webBridgeHint}</p>
     </div>
   );
 }

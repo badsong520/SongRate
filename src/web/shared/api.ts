@@ -19,13 +19,40 @@ export async function saveSettings(patch: Partial<AppSettings> | Record<string, 
   return response.json();
 }
 
-export async function post(path: string, body?: unknown): Promise<unknown> {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body ?? {}),
-  });
-  return response.json();
+export interface ApiResult {
+  ok: boolean;
+  status: number;
+  error?: string;
+  reason?: string;
+  data: Record<string, unknown>;
+}
+
+/** POST JSON and report HTTP failures instead of silently swallowing them. */
+export async function post(path: string, body?: unknown): Promise<ApiResult> {
+  try {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    let data: Record<string, unknown> = {};
+    try {
+      const parsed = (await response.json()) as unknown;
+      if (parsed && typeof parsed === "object") data = parsed as Record<string, unknown>;
+    } catch {
+      // Non-JSON body.
+    }
+    const ok = response.ok && data.ok !== false;
+    return {
+      ok,
+      status: response.status,
+      error: typeof data.error === "string" ? data.error : ok ? undefined : `HTTP ${response.status}`,
+      reason: typeof data.reason === "string" ? data.reason : undefined,
+      data,
+    };
+  } catch (error) {
+    return { ok: false, status: 0, error: error instanceof Error ? error.message : String(error), data: {} };
+  }
 }
 
 export function connectLive(onState: (state: LiveState) => void): () => void {

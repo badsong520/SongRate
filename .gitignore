@@ -8,3 +8,12 @@ data/
 .env
 coverage/
 .vite/
+logs/
+*.log.*
+leaderboard.json*
+lyrics-cache.json*
+stream-scene.html
+backup/
+backups/
+*-backup/
+*.bak

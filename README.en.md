@@ -1,11 +1,11 @@
 # SongRate
 
-![Demo / Pre-release](https://img.shields.io/badge/Demo%20%2F%20Pre--release-v0.1.0--demo-orange)
+![Demo / Pre-release](https://img.shields.io/badge/Demo%20%2F%20Pre--release-v0.2.0--demo-orange)
 
 [简体中文](README.md)
 
 > [!WARNING]
-> This is an **early Demo preview (`v0.1.0-demo`)** for testing and community feedback. 当前为 **Demo 测试版（`v0.1.0-demo`）**，用于测试和收集社区反馈。
+> This is an **early Demo preview (`v0.2.0-demo`)** for testing and community feedback. 当前为 **Demo 测试版（`v0.2.0-demo`）**，用于测试和收集社区反馈。
 >
 > Verified so far: automated tests, the dark studio dashboard v2, the Liquid Glass OBS overlay, and read-only protocol checks. 已经验证：自动化测试、深色工作室控制台 v2、Liquid Glass OBS 叠加层，以及只读协议检查。
 >
@@ -14,7 +14,19 @@
 > Repository: [https://github.com/badsong520/SongRate](https://github.com/badsong520/SongRate)  
 > Releases: [https://github.com/badsong520/SongRate/releases](https://github.com/badsong520/SongRate/releases)
 
-Live song rating overlay for streamers. SongRate watches the current track, opens a short audience rating window when the song changes, reads 1–10 scores from chat, and shows a transparent overlay for OBS.
+Live song rating overlay for streamers. SongRate watches the current track, lets viewers rate it during playback or after it ends, reads 1–10 scores from chat, and shows a transparent overlay for OBS.
+
+## What's new in v0.2.0-demo
+
+- **Rate while the song plays**: Choose `during-song` or `after-song` (the default, compatible with older settings). With `during-song`, viewers can rate the current song during playback; by default each viewer's latest valid score replaces their previous one, and the result settles onto the leaderboard when the track changes. Songs played for less than the minimum play time are not ranked.
+- **Minimalist single-line rating**: The original rating card remains available. **Style A (bare line)** has no background, and **Style B (glass capsule)** sits on a glass background. Either style can replace the score distribution curve inside the original card or appear as a standalone module. Choose a glowing white dot or a **21px horizontal rocket 🚀**. The indicator grows brighter from 0 to 10 and glides slowly; the rocket flame breathes gently on a 2.2–2.6 second cycle. Standalone lines can hide the score and vote count.
+- **Static border and long titles**: The rating card border stays static and no longer flashes on votes. The settlement shimmer is drawn on a separate layer. Long titles scroll only within the title area and no longer run under the cover or score.
+- **Automatic synced lyrics**: When the player provides no lyrics, SongRate looks up time-synced LRC lyrics by title and artist on [LRCLIB](https://lrclib.net) and caches them in `data/lyrics-cache.json` (up to 300 tracks). The lyric line hides when no lyrics are available.
+- **Web player bridge**: Copy the web music bridge script for QQ Music / NetEase Cloud Music from the dashboard and install it in Tampermonkey or Violentmonkey. Keep the music source on **Auto**. The script posts the current song to `POST /api/music/ingest` every 3 seconds; after 35 seconds without an update, the bridge is treated as disconnected.
+- **3-second pre-stream check and runtime logs**: The dashboard's live chat feed shows recent messages and indicates when a message arrived within the last 3 seconds. Send any chat message before going live to confirm that chat is reaching SongRate. Runtime events are written to `data/logs/songrate-runtime.log`, which rotates at 2 MB and keeps 2 older files.
+- **Bilibili chat compatibility**: SongRate accepts both `DANMU_MSG` and suffixed `DANMU_MSG:...` commands, sends `buvid` during authentication, and reports connected only after a successful authentication reply. If a connection fails, it rotates through the chat servers returned in `host_list`. The dashboard shows packet, message, and error counts.
+- **No simulated data in normal use**: By default, the overlay and dashboard preview show only real ratings. If no player is found, SongRate waits for music instead of switching to a demo track, and simulation endpoints return 403. Start with `SONGRATE_DEMO_MODE=1` to enable simulation. The "Demo" in the release name means this is a pre-release; it does not enable simulation.
+- **Persistent leaderboard**: Settled songs with at least one vote are saved to `data/leaderboard.json`, restored after a restart, and shown live on the dashboard. Settling early ends the round normally and ranks the song; skipping discards the round. Starting a rating again for the same active song does not clear its votes, and trying to start one with no song shows an error.
 
 **License:** MIT
 
@@ -33,7 +45,7 @@ npm start
 - Dashboard: [http://127.0.0.1:8787/dashboard](http://127.0.0.1:8787/dashboard)
 - Overlay: [http://127.0.0.1:8787/overlay](http://127.0.0.1:8787/overlay)
 
-The default music source is **Demo mode**. Open the dashboard, click **Next track**, then **Simulate 30 viewers rating**. After the rating countdown, SongRate shows the settlement score and writes the song onto the session leaderboard.
+The default music source is **Auto**. Start playing a song, and SongRate looks for the web player bridge, then Now Playing, then the system media session. Connect live chat on the dashboard and viewers can rate according to the selected timing. Songs that received votes show their final score at settlement and are added to the leaderboard.
 
 Use the language button on the dashboard to switch Chinese and English. The choice is saved, and the overlay follows it. An overlay URL can also force a language with `?lang=en` or `?lang=zh`.
 
@@ -79,13 +91,31 @@ Real Windows player capture is still awaiting live verification. The automated c
 
 ### Windows SMTC
 
-On Windows 10/11, choose **SMTC**. SongRate reads the system media session directly, so QQ Music, NetEase, Spotify, and other players that publish SMTC metadata work with no extra install. SMTC does not provide synced lyrics. Use Now Playing when you want lyric lines on the overlay.
+On Windows 10/11, choose **SMTC**. SongRate reads the system media session directly, so QQ Music, NetEase, Spotify, and other players that publish SMTC metadata work with no extra install. SMTC itself does not provide synced lyrics; SongRate fills them in automatically from LRCLIB.
 
 Linux can fall back to `playerctl`. Other systems should use Now Playing or Demo mode. Real Windows 11 SMTC capture is still awaiting verification.
 
+### Web players
+
+Besides the QQ Music / NetEase Cloud Music userscript available on the dashboard, other web players or local tools can push tracks through this endpoint. Only `title` is required; `album`, `coverUrl`, and `lyricsLrc` are also optional.
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/music/ingest \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Lemon","artist":"米津玄師","positionMs":1000,"durationMs":274301,"state":"playing","source":"MyPlayer"}'
+```
+
 ### Demo
 
-Demo mode includes mock tracks, synced sample lyrics, and manual next / previous / pause controls.
+Start SongRate with `SONGRATE_DEMO_MODE=1` to use built-in mock tracks, sample lyrics, manual next / previous / pause controls, and simulated viewer votes.
+
+```bash
+# Linux / macOS
+SONGRATE_DEMO_MODE=1 npm start
+
+# Windows PowerShell
+$env:SONGRATE_DEMO_MODE="1"; npm start
+```
 
 ## Chat setup
 
@@ -97,7 +127,7 @@ Enter the channel name. SongRate uses anonymous read-only IRC and does not need 
 
 ### Bilibili
 
-Enter the live room ID. Optional `SESSDATA` lets SongRate read the real viewer UID. Without it, anonymous messages are deduplicated by sender hash or nickname.
+Enter the live room ID. Optional `SESSDATA` lets SongRate read the real viewer UID. Without it, anonymous messages are deduplicated by sender hash or nickname. Bilibili may restrict anonymous connections, withholding chat or masking viewer details.
 
 ### TikTok
 
@@ -121,7 +151,8 @@ WebSocket ingest: `ws://127.0.0.1:8787/ws/ingest`
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Rating window | 60s | Audience scoring after a track change |
+| Rating timing | `after-song` | `after-song`: rate after the song; `during-song`: rate during playback |
+| Rating window | 60s | Audience scoring after a track change in `after-song` mode |
 | Settlement display | 30s | Final score shown before the card docks |
 | Min play time | 15s | Songs shorter than this are not rated |
 
@@ -148,5 +179,5 @@ Source and downloads: [https://github.com/badsong520/SongRate](https://github.co
 
 1. **果冻殿下 (`@badsong520`)** — Creator, Product Direction & QA
 2. **Grok Bot** — Project Coordination, Architecture & Integration Testing
-3. **Grok Build (Coding Agent)** — Software Engineering & Implementation
-4. **Visual Design (`视觉设计`)** — UI Aesthetics, Visual Concepts & Motion Spec
+3. **编程助手（Grok Build）** — Software Engineering & Implementation
+4. **视觉设计** — UI Aesthetics, Visual Concepts & Motion Spec

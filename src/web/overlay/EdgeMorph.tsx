@@ -27,6 +27,7 @@ export function EdgeMorph({
   className = "",
   shellClassName = "",
   handle,
+  overlay,
   children,
 }: {
   expanded: boolean;
@@ -38,6 +39,8 @@ export function EdgeMorph({
   className?: string;
   shellClassName?: string;
   handle: ReactNode;
+  /** Decorative layer rendered inside the shell, separate from the content body. */
+  overlay?: ReactNode;
   children: ReactNode;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -54,6 +57,7 @@ export function EdgeMorph({
   const [mode, setMode] = useState<MorphMode>(expanded ? "card" : "handle");
   const [contentIn, setContentIn] = useState(expanded);
   const [handleReveal, setHandleReveal] = useState(!expanded);
+  const prevExpanded = useRef(expanded);
 
   const cardWidth = () => {
     const stage = stageRef.current;
@@ -83,8 +87,9 @@ export function EdgeMorph({
     const radius = handleRadius + (cardRadius - handleRadius) * open;
     shell.style.width = `${width}px`;
     shell.style.height = `${lockedHeight.current}px`;
+    // Free cards interpolate the corner radius continuously (no snap at 0.88).
     shell.style.borderRadius = dock === "free"
-      ? `${open > 0.88 ? cardRadius : radius}px`
+      ? `${radius}px`
       : dock === "right"
         ? `${radius}px 0 0 ${radius}px`
         : `0 ${radius}px ${radius}px 0`;
@@ -165,6 +170,34 @@ export function EdgeMorph({
     };
 
     measureHeight();
+    const expandedChanged = prevExpanded.current !== expanded;
+    prevExpanded.current = expanded;
+
+    // Ordinary re-renders / dock changes while the open state is unchanged must not
+    // restart the expand animation or hide the inner content.
+    if (!expandedChanged) {
+      if (expanded) {
+        targetWidth.current = cardWidth();
+        if (modeRef.current === "card") {
+          widthSpring.current.value = targetWidth.current;
+          applyShell();
+        } else if (modeRef.current === "expanding") {
+          startLoop();
+        }
+      } else {
+        targetWidth.current = collapsedWidth;
+        if (modeRef.current === "handle") {
+          applyShell();
+        } else if (modeRef.current === "collapsing" && collapseTimer.current === null && frame.current === 0) {
+          // The previous collapse delay was cleared by this effect's cleanup; reschedule it.
+          collapseTimer.current = window.setTimeout(() => {
+            targetWidth.current = collapsedWidth;
+            startLoop();
+          }, 140);
+        }
+      }
+      return clearTimers;
+    }
 
     if (expanded) {
       clearTimers();
@@ -217,6 +250,7 @@ export function EdgeMorph({
         <div ref={bodyRef} className="morph-body">
           {children}
         </div>
+        {overlay}
       </div>
     </div>
   );

@@ -50,6 +50,9 @@ export class SmtcMusicSource implements MusicSource {
     detail: "Idle",
   };
   private timer: NodeJS.Timeout | null = null;
+  private missingSince: number | null = null;
+  /** Tolerate brief media-session dropouts (e.g. player switching sessions) before treating the track as gone. */
+  private readonly dropoutGraceMs = 3000;
 
   start(): void {
     this.status = {
@@ -174,7 +177,16 @@ export class SmtcMusicSource implements MusicSource {
     state: PlaybackSnapshot["state"],
     positionMs: number,
   ): void {
-    this.snapshot = { track, state, positionMs, updatedAt: Date.now(), lyric: emptyLyric() };
+    const now = Date.now();
+    if (!track && this.snapshot.track) {
+      if (this.missingSince === null) this.missingSince = now;
+      if (now - this.missingSince < this.dropoutGraceMs) {
+        // Brief dropout: keep showing the last known track instead of ending it.
+        return;
+      }
+    }
+    if (track) this.missingSince = null;
+    this.snapshot = { track, state, positionMs, updatedAt: now, lyric: emptyLyric() };
   }
 
   private ok(detail: string): void {

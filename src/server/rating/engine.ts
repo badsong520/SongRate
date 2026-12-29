@@ -12,12 +12,27 @@ import type {
 } from "../../shared/types.js";
 import { averageScore, buildDistribution, parseScore } from "./parseScore.js";
 
+export type RatingTimingMode = "during-song" | "after-song";
+
+export type TimedRatingSettings = RatingSettings & { ratingTimingMode?: RatingTimingMode };
+
+/** Accepts either the full app settings or the engine's rating settings. */
+export function getRatingTimingMode(settings: { rating: RatingSettings } | RatingSettings): RatingTimingMode {
+  const rating = "rating" in settings ? settings.rating : settings;
+  const mode = (rating as { ratingTimingMode?: RatingTimingMode }).ratingTimingMode ?? "after-song";
+  return mode === "during-song" ? "during-song" : "after-song";
+}
+
 interface ObservedTrack {
   track: TrackInfo;
   startedAt: number;
   playedMs: number;
   lastTickAt: number;
   playing: boolean;
+  positionMs?: number;
+  positionAt?: number;
+  /** A live round was already opened for this playback; do not reopen automatically. */
+  liveHandled?: boolean;
 }
 
 interface RatingSession {
@@ -27,6 +42,9 @@ interface RatingSession {
   endsAt: number;
   durationMs: number;
   votes: Map<string, ScoreVote>;
+  live?: boolean;
+  /** Bound sessions last until the observed track changes or stops. */
+  playbackBound?: boolean;
 }
 
 interface QueuedRating {
@@ -65,6 +83,10 @@ function sameTrack(a: TrackInfo | null, b: TrackInfo | null): boolean {
   return titleAuthorKey(a) === titleAuthorKey(b);
 }
 
+function positiveMs(value: number): number {
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 function voteKey(event: ChatEvent): string {
   const rawId = (event.userId || "").trim();
   const anonymous = !rawId || rawId === "0";
@@ -87,20 +109,39 @@ export class RatingEngine {
   private leaderboard: LeaderboardEntry[] = [];
   private scoreLog: ScoreLogItem[] = [];
   private lastTrack: TrackInfo | null = null;
+  private liveActivationPending = false;
 
   constructor(settings: RatingSettings) {
     this.settings = { ...settings };
   }
 
   updateSettings(settings: RatingSettings): void {
+    const wasLive = this.isLiveMode();
     this.settings = { ...settings };
+    const isLive = this.isLiveMode();
+    if (!wasLive && isLive) this.liveActivationPending = true;
+    if (wasLive && !isLive) this.liveActivationPending = false;
+  }
+
+  private isLiveMode(): boolean {
+    const mode = (this.settings as { ratingTimingMode?: RatingTimingMode }).ratingTimingMode ?? "after-song";
+    return mode === "during-song";
   }
 
   getSettings(): RatingSettings {
     return { ...this.settings };
   }
 
+  /** Alias for observePlayback. */
+  onPlaybackUpdate(snapshot: PlaybackSnapshot, now: number): void {
+    this.observePlayback(snapshot, now);
+  }
+
   observePlayback(snapshot: PlaybackSnapshot, now: number): void {
+    if (this.isLiveMode()) {
+      this.observeLivePlayback(snapshot, now);
+      return;
+    }
     this.accumulatePlayTime(now);
 
     const incoming = snapshot.track;
@@ -151,6 +192,8 @@ export class RatingEngine {
       return log;
     }
 
+    if (this.isLiveMode()) this.tick(now);
+
     if (!this.session) {
       log.reason = "no-active-rating";
       this.pushLog(log);
@@ -179,10 +222,49 @@ export class RatingEngine {
   }
 
   triggerRating(now: number, track?: TrackInfo | null): boolean {
+    return this.manualTrigger(now, track).ok;
+  }
+
+  /**
+   * Manual "start rating". Never wipes an active round for the same track.
+   * Returns a reason so the API can answer with a clear error.
+   */
+  manualTrigger(now: number, track?: TrackInfo | null): ManualTriggerResult {
+    if (this.isLiveMode()) return this.manualTriggerLive(now, track);
     const target = track ?? this.observed?.track ?? this.lastTrack;
-    if (!target) return false;
+    if (!target) return { ok: false, reason: "no-track" };
+    if (this.session && sameTrack(this.session.track, target)) {
+      return { ok: false, reason: "already-active", sessionId: this.session.sessionId };
+    }
     this.beginOrQueue(target, now, true);
-    return true;
+    // An explicit legacy round follows legacy rules from here on.
+    if (this.observed) this.observed.liveHandled = false;
+    return { ok: true, reason: "started", sessionId: this.session?.sessionId ?? null };
+  }
+
+  /**
+   * Settle early: finalize the active round normally (records finalRating and
+   * adds it to the leaderboard when it has >= 1 vote). Unlike skip, votes are kept.
+   */
+  finishRating(now: number): FinishRatingResult {
+    if (!this.session) return { ok: false, reason: "no-active-rating", ranked: false };
+    const sessionId = this.session.sessionId;
+    const votes = this.session.votes.size;
+    this.lockSession(now, false);
+    return { ok: true, reason: votes > 0 ? "settled" : "settled-no-votes", ranked: votes > 0, sessionId, voterCount: votes };
+  }
+
+  /** Alias for finishRating (settle early, keeping votes). */
+  finishRatingEarly(now: number): FinishRatingResult {
+    return this.finishRating(now);
+  }
+
+  hasActiveSession(): boolean {
+    return this.session !== null;
+  }
+
+  restoreLeaderboard(entries: LeaderboardEntry[]): void {
+    this.leaderboard = entries.filter((entry) => !entry.skipped && entry.voterCount >= 1).map((entry) => ({ ...entry }));
   }
 
   skipRating(now: number): boolean {
@@ -192,7 +274,12 @@ export class RatingEngine {
     }
     if (this.finalRating) {
       this.finalRating = null;
-      this.startNextQueued(now);
+      if (this.isLiveMode()) {
+        this.activateLiveMode(now);
+        this.openLiveIfReady(now);
+      } else {
+        this.startNextQueued(now);
+      }
       return true;
     }
     return false;
@@ -204,10 +291,21 @@ export class RatingEngine {
   }
 
   tick(now: number): void {
+    if (this.isLiveMode()) {
+      this.accumulatePlayTime(now);
+      this.activateLiveMode(now);
+      this.advanceLiveTimers(now);
+      this.openLiveIfReady(now);
+      return;
+    }
     this.accumulatePlayTime(now);
 
     if (this.session && now >= this.session.endsAt) {
-      this.lockSession(now, false);
+      if (this.isBoundLiveSession(this.session)) {
+        this.extendLiveSession(this.session, now);
+      } else {
+        this.lockSession(now, false);
+      }
     }
 
     if (this.finalRating && now >= this.finalRating.hideAt) {
@@ -241,12 +339,192 @@ export class RatingEngine {
     const delta = Math.max(0, now - this.observed.lastTickAt);
     if (this.observed.playing) {
       this.observed.playedMs += delta;
+    } else if (delta > 0 && this.session && this.isBoundLiveSession(this.session)) {
+      // Pausing the song also pauses the live rating window.
+      this.session.endsAt += delta;
+      this.session.durationMs += delta;
     }
     this.observed.lastTickAt = now;
   }
 
+  private observeLivePlayback(snapshot: PlaybackSnapshot, now: number): void {
+    this.accumulatePlayTime(now);
+    const incoming = snapshot.track;
+    const ended = !incoming || snapshot.state === "stopped" || snapshot.state === "none";
+
+    this.activateLiveMode(now);
+
+    if (ended) {
+      if (this.observed) this.endLiveObserved(now);
+    } else if (!this.observed || !sameTrack(this.observed.track, incoming)) {
+      if (this.observed) {
+        this.endLiveObserved(now);
+      } else if (this.session) {
+        // A manual round started while nothing was playing must not receive votes for a new song.
+        this.closeLiveSession(now, true);
+      }
+      this.observed = {
+        track: incoming,
+        startedAt: now,
+        playedMs: 0,
+        lastTickAt: now,
+        playing: snapshot.state === "playing",
+        positionMs: snapshot.positionMs,
+        positionAt: now,
+        liveHandled: false,
+      };
+      this.lastTrack = incoming;
+    } else {
+      this.observed.track = incoming;
+      this.observed.playing = snapshot.state === "playing";
+      this.observed.positionMs = snapshot.positionMs;
+      this.observed.positionAt = now;
+      this.lastTrack = incoming;
+
+      // Metadata (especially duration) can arrive after the track itself.
+      if (this.session && this.isBoundLiveSession(this.session) && sameTrack(this.session.track, incoming)) {
+        this.session.track = incoming;
+        const duration = positiveMs(incoming.durationMs);
+        const position = positiveMs(snapshot.positionMs);
+        const requiredEnd = now + Math.max(0, duration - position) + 60_000;
+        if (duration > 0 && requiredEnd > this.session.endsAt) {
+          this.session.endsAt = requiredEnd;
+          this.session.durationMs = requiredEnd - this.session.startedAt;
+        }
+      }
+    }
+
+    this.advanceLiveTimers(now);
+    this.openLiveIfReady(now);
+  }
+
+  private activateLiveMode(now: number): void {
+    if (!this.liveActivationPending) return;
+    this.liveActivationPending = false;
+    // Queued after-song rounds for past tracks are obsolete in live mode.
+    this.queue = [];
+
+    if (this.session) {
+      if (this.observed && sameTrack(this.session.track, this.observed.track)) {
+        const durationMs = this.liveDuration(this.observed.track, this.estimatedPosition(now));
+        this.session.live = true;
+        this.session.playbackBound = true;
+        this.session.endsAt = Math.max(this.session.endsAt, now + durationMs);
+        this.session.durationMs = this.session.endsAt - this.session.startedAt;
+        this.observed.liveHandled = true;
+      } else {
+        // Preserve votes collected by an after-song round for the previous track.
+        this.closeLiveSession(now, true);
+      }
+    }
+  }
+
+  private endLiveObserved(now: number): void {
+    if (!this.observed) return;
+    const observed = this.observed;
+    this.observed = null;
+    if (this.session) {
+      const qualified = observed.playedMs >= this.settings.minPlayDurationSec * 1000;
+      this.closeLiveSession(now, qualified);
+    }
+  }
+
+  private closeLiveSession(now: number, keepVotes: boolean): void {
+    if (!this.session) return;
+    if (!keepVotes || this.session.votes.size === 0) {
+      // Quiet close: never erase or interrupt an unrelated settlement display.
+      this.session = null;
+      return;
+    }
+    this.lockSession(now, false);
+  }
+
+  private advanceLiveTimers(now: number): void {
+    if (this.session && now >= this.session.endsAt) {
+      if (this.isBoundLiveSession(this.session)) {
+        this.extendLiveSession(this.session, now);
+      } else {
+        this.lockSession(now, false);
+      }
+    }
+    if (this.finalRating && now >= this.finalRating.hideAt) {
+      this.finalRating = null;
+    }
+  }
+
+  private openLiveIfReady(now: number): void {
+    if (this.session || this.finalRating) return;
+    if (!this.observed || !this.observed.playing || this.observed.liveHandled) return;
+    this.startLiveSession(this.observed.track, now);
+  }
+
+  private isBoundLiveSession(session: RatingSession): boolean {
+    return Boolean(session.live && session.playbackBound && this.observed);
+  }
+
+  private estimatedPosition(now: number): number {
+    if (!this.observed) return 0;
+    const position = positiveMs(this.observed.positionMs ?? 0);
+    if (!this.observed.playing) return position;
+    return position + Math.max(0, now - (this.observed.positionAt ?? this.observed.startedAt));
+  }
+
+  private liveDuration(track: TrackInfo, positionMs: number): number {
+    const remaining = Math.max(0, positiveMs(track.durationMs) - positiveMs(positionMs));
+    return Math.max(remaining, Math.max(1, this.settings.ratingDurationSec) * 1000) + 60_000;
+  }
+
+  private extendLiveSession(session: RatingSession, now: number): void {
+    session.endsAt = now + this.liveDuration(
+      this.observed?.track ?? session.track,
+      this.estimatedPosition(now),
+    );
+    session.durationMs = session.endsAt - session.startedAt;
+  }
+
+  private startLiveSession(track: TrackInfo, now: number): void {
+    this.startSession(track, now);
+    const session = this.session as RatingSession | null;
+    if (!session) return;
+    session.live = true;
+    session.playbackBound = this.observed !== null;
+    if (this.observed) {
+      const durationMs = this.liveDuration(
+        track,
+        sameTrack(this.observed.track, track) ? this.estimatedPosition(now) : 0,
+      );
+      session.durationMs = durationMs;
+      session.endsAt = now + durationMs;
+      this.observed.liveHandled = true;
+    }
+  }
+
+  private manualTriggerLive(now: number, track?: TrackInfo | null): ManualTriggerResult {
+    this.accumulatePlayTime(now);
+    this.activateLiveMode(now);
+    this.advanceLiveTimers(now);
+
+    const target = track ?? this.observed?.track ?? this.lastTrack;
+    if (!target) {
+      this.openLiveIfReady(now);
+      return { ok: false, reason: "no-track" };
+    }
+    if (this.session && sameTrack(this.session.track, target)) {
+      return { ok: false, reason: "already-active", sessionId: this.session.sessionId };
+    }
+    if (this.session) this.closeLiveSession(now, true);
+    this.startLiveSession(target, now);
+    const session = this.session as RatingSession | null;
+    return { ok: true, reason: "started", sessionId: session?.sessionId ?? null };
+  }
+
   private finishObservedTrack(now: number, _reason: "changed" | "stopped"): void {
     if (!this.observed) return;
+    // Switching back to after-song must not rate an already handled live playback twice.
+    if (this.observed.liveHandled) {
+      this.endLiveObserved(now);
+      return;
+    }
     const playedMs = this.observed.playedMs;
     const track = this.observed.track;
     this.observed = null;
@@ -366,6 +644,15 @@ export class RatingEngine {
     if (this.scoreLog.length > 200) this.scoreLog.length = 200;
   }
 }
+
+export type ManualTriggerResult =
+  | { ok: true; reason: "started"; sessionId: string | null }
+  | { ok: false; reason: "no-track" }
+  | { ok: false; reason: "already-active"; sessionId: string };
+
+export type FinishRatingResult =
+  | { ok: true; reason: "settled" | "settled-no-votes"; ranked: boolean; sessionId: string; voterCount: number }
+  | { ok: false; reason: "no-active-rating"; ranked: false };
 
 export function leaderboardToCsv(entries: LeaderboardEntry[]): string {
   const header = [

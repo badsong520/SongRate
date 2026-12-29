@@ -1,4 +1,5 @@
 import { resolveDistributionMode } from "./distribution.js";
+import { normalizeRatingIndicator, normalizeRatingLayout, normalizeRatingStyle } from "./ratingStyle.js";
 import type { Language, OverlaySettings } from "./types.js";
 
 export function normalizeOverlayStyle(value: string | null | undefined): OverlaySettings["style"] | null {
@@ -29,6 +30,10 @@ export function buildOverlaySearch(
     nowPlayingExpanded: overlay.nowPlayingExpanded === false ? "false" : "true",
     showDistribution: resolveDistributionMode(overlay.distributionMode, overlay.showDistribution) !== "off" ? "true" : "false",
     distributionMode: resolveDistributionMode(overlay.distributionMode, overlay.showDistribution),
+    ratingLayout: normalizeRatingLayout(overlay.ratingLayout),
+    ratingStyle: normalizeRatingStyle(overlay.ratingStyle),
+    ratingIndicator: normalizeRatingIndicator(overlay.ratingIndicator),
+    ratingLineMeta: overlay.ratingLineShowMeta === false ? "false" : "true",
     showTitle: overlay.showTitle ? "true" : "false",
     showLyrics: overlay.showLyrics ? "true" : "false",
     marquee: overlay.marquee ? "true" : "false",

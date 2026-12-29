@@ -105,8 +105,14 @@ export class DemoMusicSource implements MusicSource {
   }
 
   private currentPosition(): number {
-    if (this.state !== "playing") return this.positionMs;
-    return this.positionMs + (Date.now() - this.startedAt);
+    const position = this.state !== "playing"
+      ? this.positionMs
+      : this.positionMs + (Date.now() - this.startedAt);
+    if (this.autoAdvanceSec === 0) {
+      const duration = DEMO_TRACKS[this.index % DEMO_TRACKS.length]!.durationMs;
+      return Math.min(Math.max(0, position), Math.max(0, duration));
+    }
+    return position;
   }
 
   private restartTimer(): void {

@@ -4,6 +4,7 @@ import { normalizeAppearance } from "../shared/appearance.js";
 import { isDistributionMode, resolveDistributionMode } from "../shared/distribution.js";
 import { normalizeModulePositions } from "../shared/modulePositions.js";
 import { normalizeOverlayStyle } from "../shared/overlayUrl.js";
+import { normalizeRatingIndicator, normalizeRatingLayout, normalizeRatingStyle } from "../shared/ratingStyle.js";
 import { DEFAULT_SETTINGS, type AppSettings } from "../shared/types.js";
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -15,6 +16,9 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
   const next = structuredClone(base);
   const previousPositions = normalizeModulePositions(base.overlay.modulePositions);
   const previousAppearance = normalizeAppearance(base.overlay.appearance);
+  const previousRatingStyle = base.overlay.ratingStyle;
+  const previousRatingIndicator = base.overlay.ratingIndicator;
+  const previousRatingLineShowMeta = base.overlay.ratingLineShowMeta;
   if (patch.language === "zh" || patch.language === "en") next.language = patch.language;
   if (
     patch.musicSource === "auto" ||
@@ -30,6 +34,7 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
   if (isObject(patch.rating)) Object.assign(next.rating, patch.rating);
   if (isObject(patch.overlay)) Object.assign(next.overlay, patch.overlay);
   if (isObject(patch.connections)) Object.assign(next.connections, patch.connections);
+  next.connections = normalizeConnections(next.connections, base.connections);
   next.rating.ratingDurationSec = clamp(next.rating.ratingDurationSec, 5, 600);
   next.rating.minPlayDurationSec = clamp(next.rating.minPlayDurationSec, 0, 600);
   const settlementRaw =
@@ -77,6 +82,22 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
     );
   }
   next.overlay.showDistribution = next.overlay.distributionMode !== "off";
+  next.overlay.ratingLayout = normalizeRatingLayout(
+    next.overlay.ratingLayout,
+    normalizeRatingLayout(base.overlay.ratingLayout),
+  );
+  next.overlay.ratingStyle = normalizeRatingStyle(
+    next.overlay.ratingStyle,
+    normalizeRatingStyle(previousRatingStyle),
+  );
+  next.overlay.ratingIndicator = normalizeRatingIndicator(
+    next.overlay.ratingIndicator,
+    normalizeRatingIndicator(previousRatingIndicator),
+  );
+  next.overlay.ratingLineShowMeta =
+    typeof next.overlay.ratingLineShowMeta === "boolean"
+      ? next.overlay.ratingLineShowMeta
+      : previousRatingLineShowMeta !== false;
   next.overlay.modulePositions = normalizeModulePositions(
     overlayPatch && "modulePositions" in overlayPatch ? overlayPatch.modulePositions : previousPositions,
     previousPositions,
@@ -88,12 +109,51 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
     previousAppearance,
   );
   if (next.rating.scoreStep !== 0.5) next.rating.scoreStep = 1;
+  next.rating.ratingTimingMode = normalizeRatingTimingMode(
+    next.rating.ratingTimingMode,
+    normalizeRatingTimingMode(base.rating.ratingTimingMode),
+  );
   return next;
+}
+
+/** Strictly accepts "during-song" | "after-song"; anything else keeps the fallback (default "after-song"). */
+export function normalizeRatingTimingMode(
+  value: unknown,
+  fallback: "during-song" | "after-song" = "after-song",
+): "during-song" | "after-song" {
+  if (value === "during-song" || value === "after-song") return value;
+  return fallback === "during-song" ? "during-song" : "after-song";
 }
 
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, value));
+}
+
+
+const CONNECTION_STRING_KEYS = [
+  "twitchChannel",
+  "bilibiliRoomId",
+  "bilibiliSessdata",
+  "tiktokUsername",
+  "tiktokApiKey",
+  "douyinWsUrl",
+  "douyinRoomId",
+  "nowPlayingUrl",
+] as const;
+
+/** Keep every connection field a string so null/objects from PUT /api/settings cannot crash startup. */
+function normalizeConnections(
+  connections: AppSettings["connections"],
+  previous: AppSettings["connections"],
+): AppSettings["connections"] {
+  const next = { ...connections };
+  for (const key of CONNECTION_STRING_KEYS) {
+    if (typeof next[key] === "string") continue;
+    const fallback = typeof previous[key] === "string" ? previous[key] : DEFAULT_SETTINGS.connections[key];
+    next[key] = fallback;
+  }
+  return next;
 }
 
 export class SettingsStore {

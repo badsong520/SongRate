@@ -3,7 +3,8 @@ import { DEFAULT_APPEARANCE, moduleScale, normalizeAppearance } from "../../shar
 import { resolveDistributionMode } from "../../shared/distribution";
 import { htmlLang, resolveLanguage } from "../../shared/language";
 import { normalizeOverlayStyle } from "../../shared/overlayUrl";
-import type { DistributionMode, LiveState, OverlayPosition, OverlayStyle, ScoreBucket, TrackInfo } from "../../shared/types";
+import { resolveRatingView } from "../../shared/ratingStyle";
+import type { DistributionMode, LiveState, OverlayPosition, OverlayStyle, TrackInfo } from "../../shared/types";
 import { connectLive, fetchState, formatClock } from "../shared/api";
 import { t } from "../shared/i18n";
 import { DensityCurve } from "./DensityCurve";
@@ -15,17 +16,11 @@ import { NowPlayingMorph } from "./NowPlayingMorph";
 import { RatingMorph } from "./RatingMorph";
 import { RollingScore } from "./RollingScore";
 import { VoteBubble } from "./VoteBubble";
+import { LineRating } from "./LineRating";
 
 const CHIP_GAP_MS = 1000;
 const MAX_ONSCREEN_BUBBLES = 8;
 const PREVIEW_MODULE_SCALE = 1.3;
-const SHOWCASE_DISTRIBUTION: ScoreBucket[] = [
-  { score: 6, count: 8 },
-  { score: 7, count: 18 },
-  { score: 8, count: 34 },
-  { score: 9, count: 46 },
-  { score: 10, count: 22 },
-];
 
 function queryFlag(params: URLSearchParams, key: string, fallback: boolean): boolean {
   const value = params.get(key);
@@ -176,6 +171,12 @@ export function OverlayApp() {
         ? resolveDistributionMode(null, queryLegacy, "curve")
         : (settings?.distributionMode ?? resolveDistributionMode(null, settings?.showDistribution, "curve"))
   ) as DistributionMode;
+  const ratingView = resolveRatingView(params, settings);
+  const ratingStyle = ratingView.cardStyle;
+  const ratingIndicator = ratingView.indicator;
+  const standaloneRating =
+    ratingView.layout === "standalone-bare" ? "line-bare" :
+    ratingView.layout === "standalone-glass" ? "line-glass" : null;
   const showTitle = queryFlag(params, "showTitle", settings?.showTitle ?? true);
   const showLyrics = queryFlag(params, "showLyrics", settings?.showLyrics ?? true);
   const marquee = queryFlag(params, "marquee", settings?.marquee ?? true);
@@ -223,15 +224,13 @@ export function OverlayApp() {
     showCover ? ratingTrack?.coverUrl || track?.coverUrl : null,
   );
   const phase = state?.phase ?? "docked";
-  const showcaseIdle = previewMode && phase === "docked" && !liveRating && !liveFinal;
-  const ratingExpanded = Boolean(showRating && (phase === "rating" || phase === "settlement" || showcaseIdle));
-  const distribution = showcaseIdle
-    ? SHOWCASE_DISTRIBUTION
-    : (liveRating?.distribution ?? liveFinal?.distribution ?? heldRating.current?.distribution ?? []);
-  const ratingCoverVisible = Boolean(showCover && (ratingTrack?.coverUrl || (showcaseIdle && track?.coverUrl)));
-  const liveAverage = showcaseIdle ? 8.6 : (liveRating?.average ?? liveFinal?.average ?? heldRating.current?.average ?? null);
-  const liveVotes = showcaseIdle ? 128 : (liveRating?.voterCount ?? liveFinal?.voterCount ?? heldRating.current?.voterCount ?? 0);
-  const displayRatingTrack = ratingTrack ?? (showcaseIdle ? track : null);
+  // The dashboard preview (?preview=1) always mirrors the real live state; no placeholder scores.
+  const ratingExpanded = Boolean(showRating && (phase === "rating" || phase === "settlement"));
+  const distribution = liveRating?.distribution ?? liveFinal?.distribution ?? heldRating.current?.distribution ?? [];
+  const ratingCoverVisible = Boolean(showCover && ratingTrack?.coverUrl);
+  const liveAverage = liveRating?.average ?? liveFinal?.average ?? heldRating.current?.average ?? null;
+  const liveVotes = liveRating?.voterCount ?? liveFinal?.voterCount ?? heldRating.current?.voterCount ?? 0;
+  const displayRatingTrack = ratingTrack;
   const boardEntries = (state?.leaderboard ?? []).slice(0, leaderboardMaxItems);
   const boardVisible = Boolean(showLeaderboard && state?.leaderboardVisible);
   const [peek, setPeek] = useState<Record<OverlayModuleId, boolean>>({
@@ -262,7 +261,7 @@ export function OverlayApp() {
   const boardOpen = !moduleDrag.collapsedFor("leaderboard") && (boardVisible || boardDock === "free" || peek.leaderboard);
 
   useEffect(() => {
-    if (phase === "rating" || phase === "settlement" || showcaseIdle) {
+    if (phase === "rating" || phase === "settlement") {
       moduleDrag.expand("rating");
       setPeek((current) => (current.rating ? current : { ...current, rating: true }));
       return;
@@ -270,7 +269,7 @@ export function OverlayApp() {
     if (ratingDock !== "free") {
       setPeek((current) => (current.rating ? { ...current, rating: false } : current));
     }
-  }, [phase, showcaseIdle, state?.rating?.sessionId]);
+  }, [phase, state?.rating?.sessionId]);
 
   useEffect(() => {
     if (boardVisible) {
@@ -317,12 +316,9 @@ export function OverlayApp() {
     return () => window.clearInterval(timer);
   }, [phase, state?.rating?.endsAt]);
 
-  const [votePulse, setVotePulse] = useState(false);
   const [chips, setChips] = useState<Array<{ id: string; score: number; slot: number; phase: number; size: number }>>([]);
   const seenVotes = useRef(new Set<string>());
   const votesPrimed = useRef(false);
-  const lastVoteCount = useRef(0);
-  const chipTimers = useRef(new Map<string, number>());
   const chipQueue = useRef<Array<{ id: string; score: number }>>([]);
   const chipsRef = useRef<Array<{ id: string; score: number; slot: number; phase: number; size: number }>>([]);
   const spawnTimer = useRef<number | null>(null);
@@ -345,9 +341,6 @@ export function OverlayApp() {
     lastSpawnAt.current = Date.now();
     chipsRef.current = [...chipsRef.current, next];
     setChips(chipsRef.current);
-    setVotePulse(true);
-    const pulseTimer = window.setTimeout(() => setVotePulse(false), 520);
-    chipTimers.current.set(next.id, pulseTimer);
     if (chipQueue.current.length > 0) {
       spawnTimer.current = window.setTimeout(releaseChip, CHIP_GAP_MS);
     }
@@ -366,7 +359,6 @@ export function OverlayApp() {
     if (!votesPrimed.current) {
       for (const item of state.scoreLog) seenVotes.current.add(item.id);
       votesPrimed.current = true;
-      lastVoteCount.current = liveVotes;
       return;
     }
     const fresh = state.scoreLog.filter((item) => item.accepted && item.score !== null && !seenVotes.current.has(item.id));
@@ -378,25 +370,13 @@ export function OverlayApp() {
   }, [state]);
 
   useEffect(() => () => {
-    for (const timer of chipTimers.current.values()) window.clearTimeout(timer);
-    chipTimers.current.clear();
     if (spawnTimer.current !== null) window.clearTimeout(spawnTimer.current);
     chipQueue.current = [];
   }, []);
 
-  useEffect(() => {
-    if (liveVotes > lastVoteCount.current) {
-      setVotePulse(true);
-      const timer = window.setTimeout(() => setVotePulse(false), 520);
-      lastVoteCount.current = liveVotes;
-      return () => window.clearTimeout(timer);
-    }
-    lastVoteCount.current = liveVotes;
-  }, [liveVotes]);
-
   return (
     <div
-      className={`overlay-root style-${style} ${previewBg ? "preview-bg" : ""} ${darkBg ? "dark-bg" : ""} ${gridBg ? "grid-bg" : ""} ${previewMode ? "preview-mode" : ""} ${showcaseIdle ? "showcase-idle" : ""}`}
+      className={`overlay-root style-${style} ${previewBg ? "preview-bg" : ""} ${darkBg ? "dark-bg" : ""} ${gridBg ? "grid-bg" : ""} ${previewMode ? "preview-mode" : ""}`}
       style={{
         ["--cover-accent" as string]: accent,
         ["--accent" as string]: appearance.accent,
@@ -466,85 +446,97 @@ export function OverlayApp() {
             }}
             {...moduleDrag.bind("rating")}
           >
-          <RatingMorph
-            expanded={ratingOpen}
-            dock={ratingDock}
-            phase={phase}
-            urgent={urgent}
-            votePulse={votePulse}
-            distributionMode={distributionMode}
-          >
-            {displayRatingTrack && (
-              <>
-                <div className={`rating-head stagger ${ratingCoverVisible ? "has-cover" : "no-cover"}`}>
-                  <Cover track={displayRatingTrack} show={showCover} />
-                  <div className="rating-copy">
-                    <span className="eyebrow">
-                      {phase === "settlement" ? copy.settlementBadge : copy.ratingWindow}
-                    </span>
-                    <Marquee text={displayRatingTrack.title} enabled={marquee} speed={marqueeSpeed} className="title" />
-                    <Marquee
-                      text={`${displayRatingTrack.artist}${displayRatingTrack.album ? ` · ${displayRatingTrack.album}` : ""}`}
-                      enabled={marquee}
-                      speed={marqueeSpeed}
-                      className="artist"
+          {standaloneRating && ratingOpen ? (
+            <LineRating
+              key="standalone"
+              standalone
+              dockRight={ratingDock === "right"}
+              variant={standaloneRating}
+              indicator={ratingIndicator}
+              showMeta={ratingView.showMeta}
+              average={liveAverage}
+              votes={liveVotes}
+              sessionKey={liveRating?.sessionId ?? liveFinal?.sessionId ?? "held"}
+              votesLabel={copy.votes}
+              accent={appearance.accent}
+            />
+          ) : (
+            <RatingMorph
+              expanded={!standaloneRating && ratingOpen}
+              dock={ratingDock}
+              phase={phase}
+              urgent={urgent}
+              distributionMode={distributionMode}
+              ratingStyle={ratingStyle}
+            >
+              {displayRatingTrack && (
+                <>
+                  <div className={`rating-head stagger ${ratingCoverVisible ? "has-cover" : "no-cover"}`}>
+                    <Cover track={displayRatingTrack} show={showCover} />
+                    <div className="rating-copy">
+                      <span className="eyebrow">
+                        {phase === "settlement" ? copy.settlementBadge : copy.ratingWindow}
+                      </span>
+                      <Marquee text={displayRatingTrack.title} enabled={marquee} speed={marqueeSpeed} className="title" />
+                      <Marquee
+                        text={`${displayRatingTrack.artist}${displayRatingTrack.album ? ` · ${displayRatingTrack.album}` : ""}`}
+                        enabled={marquee}
+                        speed={marqueeSpeed}
+                        className="artist"
+                      />
+                    </div>
+                    <div className="score-block">
+                      <div className={`score ${phase === "settlement" ? "locked" : ""}`}>
+                        <RollingScore value={liveAverage} />
+                        <small>/10</small>
+                      </div>
+                      <div className="voters">
+                        {liveVotes} {copy.votes}
+                      </div>
+                    </div>
+                  </div>
+
+                  {ratingStyle !== "card" ? (
+                    <div className="rating-line-slot stagger">
+                      <LineRating
+                        variant={ratingStyle}
+                        indicator={ratingIndicator}
+                        showMeta={false}
+                        average={liveAverage}
+                        votes={liveVotes}
+                        sessionKey={liveRating?.sessionId ?? liveFinal?.sessionId ?? "held"}
+                        votesLabel={copy.votes}
+                        accent={appearance.accent}
+                      />
+                    </div>
+                  ) : (
+                    distributionMode === "curve" && <DensityCurve distribution={distribution} />
+                  )}
+
+                  {phase === "rating" && state?.rating && (
+                      <CountdownBar className="stagger" endsAt={state.rating.endsAt} durationMs={state.rating.durationMs} />
+                  )}
+
+                  {phase === "settlement" && state?.finalRating && (
+                    <CountdownBar
+                        className="settlement-countdown stagger"
+                      endsAt={state.finalRating.hideAt}
+                      durationMs={state.finalRating.durationMs}
                     />
-                  </div>
-                  <div className="score-block">
-                    <div className={`score ${phase === "settlement" ? "locked" : ""}`}>
-                      <RollingScore value={liveAverage} />
-                      <small>/10</small>
-                    </div>
-                    <div className="voters">
-                      {liveVotes} {copy.votes}
-                    </div>
-                  </div>
-                </div>
-
-                {distributionMode === "curve" && <DensityCurve distribution={distribution} />}
-
-                {phase === "rating" && state?.rating && (
-                    <CountdownBar className="stagger" endsAt={state.rating.endsAt} durationMs={state.rating.durationMs} />
-                )}
-
-                {showcaseIdle && (
-                  <div className="countdown stagger">
-                    <div className="countdown-track">
-                      <div className="countdown-fill" style={{ transform: "scaleX(0.62)" }} />
-                    </div>
-                    <span>0:38</span>
-                  </div>
-                )}
-
-                {phase === "settlement" && state?.finalRating && (
-                  <CountdownBar
-                      className="settlement-countdown stagger"
-                    endsAt={state.finalRating.hideAt}
-                    durationMs={state.finalRating.durationMs}
-                  />
-                )}
-              </>
-            )}
-          </RatingMorph>
+                  )}
+                </>
+              )}
+            </RatingMorph>
+          )}
           <div className="vote-layer" aria-hidden="true">
-            {(showcaseIdle
-              ? [
-                  { id: "show-9", score: 9, slot: 0, phase: 0.4, size: 46 },
-                  { id: "show-8", score: 8, slot: 1, phase: 1.2, size: 44 },
-                  { id: "show-7", score: 7, slot: 2, phase: 2.1, size: 42 },
-                ]
-              : chips
-            ).map((chip) => (
+            {chips.map((chip) => (
               <VoteBubble
                 key={chip.id}
                 score={chip.score}
                 slot={chip.slot}
                 phase={chip.phase}
                 size={chip.size}
-                persist={showcaseIdle}
-                onDone={() => {
-                  if (!showcaseIdle) retireChip(chip.id);
-                }}
+                onDone={() => retireChip(chip.id)}
               />
             ))}
           </div>

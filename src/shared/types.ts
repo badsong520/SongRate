@@ -1,5 +1,14 @@
 import { DEFAULT_APPEARANCE, type OverlayAppearance } from "./appearance.js";
 import { EMPTY_MODULE_POSITIONS, type OverlayModulePositions } from "./modulePositions.js";
+import {
+  DEFAULT_RATING_INDICATOR,
+  DEFAULT_RATING_LINE_SHOW_META,
+  DEFAULT_RATING_STYLE,
+  DEFAULT_RATING_LAYOUT,
+  type RatingLayout,
+  type RatingIndicator,
+  type RatingStyle,
+} from "./ratingStyle.js";
 
 export type Language = "zh" | "en";
 export type MusicSourceKind = "auto" | "demo" | "now-playing" | "smtc";
@@ -19,9 +28,23 @@ export type RatingPhase = "docked" | "rating" | "settlement";
 export type ChatPlatform = "twitch" | "bilibili" | "tiktok" | "douyin" | "mock" | "ingest";
 export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";
 export type DistributionMode = "off" | "curve";
+export type RatingTimingMode = "during-song" | "after-song";
+
+/** One raw incoming chat message kept for the dashboard "3-second pre-stream check". */
+export interface RecentChatEntry {
+  id: string;
+  timestamp: number;
+  platform: string;
+  username: string;
+  message: string;
+  parsedScore: number | null;
+  accepted: boolean;
+  reason: string;
+}
 
 export type { DockSide, ModulePlacement, ModulePoint, OverlayModuleId, OverlayModulePositions } from "./modulePositions.js";
 export type { AppearancePreset, OverlayAppearance, ScaleTarget } from "./appearance.js";
+export type { RatingIndicator, RatingLayout, RatingStyle } from "./ratingStyle.js";
 
 export interface TrackInfo {
   id: string;
@@ -74,6 +97,8 @@ export interface RatingSettings {
   overlapPolicy: OverlapPolicy;
   settlementDurationSec: number;
   finalDisplaySec: number;
+  /** "during-song": viewers may rate while the song plays; "after-song" (default): rate after the song ends. */
+  ratingTimingMode?: RatingTimingMode;
 }
 
 export interface OverlaySettings {
@@ -94,6 +119,10 @@ export interface OverlaySettings {
   nowPlayingExpanded: boolean;
   showDistribution: boolean;
   distributionMode: DistributionMode;
+  ratingLayout: RatingLayout;
+  ratingStyle: RatingStyle;
+  ratingIndicator: RatingIndicator;
+  ratingLineShowMeta: boolean;
   showTitle: boolean;
   showLyrics: boolean;
   marquee: boolean;
@@ -162,11 +191,22 @@ export interface LeaderboardEntry {
   skipped: boolean;
 }
 
+export type ChatAuthMode = "authenticated" | "anonymous";
+
+export interface AdapterDiagnostics {
+  packetsReceived: number;
+  danmuCount: number;
+  lastMessageAt: number | null;
+  lastError: string | null;
+  authMode: ChatAuthMode;
+}
+
 export interface AdapterStatus {
   id: string;
   label: string;
   status: ConnectionStatus;
   detail: string;
+  diagnostics?: AdapterDiagnostics;
 }
 
 export interface ScoreLogItem {
@@ -194,6 +234,12 @@ export interface LiveState {
   scoreLog: ScoreLogItem[];
   settings: AppSettings;
   overlayUrl: string;
+  /** True only when started with SONGRATE_DEMO_MODE=1 (test/demo build). Production default is false. */
+  demoMode: boolean;
+  /** Latest raw chat messages from every platform (oldest to newest, capped). */
+  recentMessages: RecentChatEntry[];
+  /** Local time the last chat message arrived, or null if none yet. */
+  lastChatReceivedAt: number | null;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -211,6 +257,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     overlapPolicy: "finalize",
     settlementDurationSec: 30,
     finalDisplaySec: 30,
+    ratingTimingMode: "after-song",
   },
   overlay: {
     style: "frameless",
@@ -230,6 +277,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
     nowPlayingExpanded: true,
     showDistribution: true,
     distributionMode: "curve",
+    ratingLayout: DEFAULT_RATING_LAYOUT,
+    ratingStyle: DEFAULT_RATING_STYLE,
+    ratingIndicator: DEFAULT_RATING_INDICATOR,
+    ratingLineShowMeta: DEFAULT_RATING_LINE_SHOW_META,
     showTitle: true,
     showLyrics: true,
     marquee: true,

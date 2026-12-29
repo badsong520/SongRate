@@ -59,7 +59,7 @@ writeFileSync(
 writeFileSync(
   join(outDir, "README.txt"),
   [
-    "SongRate Windows x64 portable — Demo 测试版 / Demo Preview v0.1.0-demo",
+    "SongRate Windows x64 portable — Demo 测试版 / Demo Preview v0.2.0-demo",
     "",
     "This is an early Demo preview for testing and community feedback.",
     "Windows 11 double-click launch, SmartScreen, real player capture, and long OBS sessions still need verification.",

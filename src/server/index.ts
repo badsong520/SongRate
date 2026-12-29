@@ -6,21 +6,26 @@ import express from "express";
 import { WebSocketServer, type WebSocket } from "ws";
 import { basename, dirname, join } from "node:path";
 import { buildOverlayUrl } from "../shared/overlayUrl.js";
-import type { ChatEvent, LiveState } from "../shared/types.js";
+import type { ChatEvent, LiveState, ScoreLogItem } from "../shared/types.js";
 import { BilibiliChatAdapter } from "./chat/bilibili.js";
 import { DouyinBridgeAdapter, buildDouyinWsUrl } from "./chat/douyin.js";
 import { normalizeChatPayload } from "./chat/normalize.js";
+import { RecentChatFeed } from "./chat/recentFeed.js";
 import { TikTokChatAdapter } from "./chat/tiktok.js";
 import type { ChatAdapter } from "./chat/types.js";
 import { TwitchChatAdapter } from "./chat/twitch.js";
 import { LiveHub } from "./hub.js";
 import { AutoMusicSource } from "./music/auto.js";
 import { DemoMusicSource } from "./music/demo.js";
+import { LyricsProvider } from "./music/lyricsProvider.js";
 import { NowPlayingMusicSource } from "./music/nowPlaying.js";
+import { WebIngestError, WebIngestMusicAdapter } from "./music/webIngest.js";
 import { SmtcMusicSource } from "./music/smtc.js";
 import type { MusicSource } from "./music/types.js";
 import { RatingEngine, leaderboardToCsv } from "./rating/engine.js";
 import { SettingsStore } from "./settingsStore.js";
+import { LeaderboardStore } from "./leaderboardStore.js";
+import { RuntimeLog } from "./runtimeLog.js";
 import { simulateViewers } from "./simulate.js";
 import {
   alreadyRunningMessage,
@@ -44,10 +49,38 @@ export async function createSongRateApp(options?: {
   port?: number;
   host?: string;
   settingsPath?: string;
+  /** Override for tests; defaults to SONGRATE_DEMO_MODE === "1". */
+  demoMode?: boolean;
+  leaderboardPath?: string;
 }): Promise<SongRateApp> {
-  const settingsStore = new SettingsStore(options?.settingsPath);
+  const demoMode = options?.demoMode ?? process.env.SONGRATE_DEMO_MODE === "1";
+  const settingsPath = options?.settingsPath ?? join(process.cwd(), "data", "settings.json");
+  const dataDir = dirname(settingsPath);
+  const runtimeLog = new RuntimeLog(dataDir);
+  const leaderboardStore = new LeaderboardStore(options?.leaderboardPath ?? join(dataDir, "leaderboard.json"));
+  const settingsStore = new SettingsStore(settingsPath);
   const engine = new RatingEngine(settingsStore.get().rating);
+  const restoredBoard = leaderboardStore.load();
+  if (restoredBoard.length > 0) engine.restoreLeaderboard(restoredBoard);
+  let persistedBoardKey = JSON.stringify(engine.exportLeaderboard().map((e) => [e.sessionId, e.lockedAt]));
+  runtimeLog.log("server.start", { demoMode, restoredLeaderboard: restoredBoard.length });
+
+  const persistLeaderboard = (reason: string) => {
+    const entries = engine.exportLeaderboard();
+    const key = JSON.stringify(entries.map((e) => [e.sessionId, e.lockedAt]));
+    if (key === persistedBoardKey) return;
+    persistedBoardKey = key;
+    leaderboardStore.save(entries);
+    runtimeLog.log("leaderboard.update", {
+      reason,
+      count: entries.length,
+      top: entries.slice(0, 3).map((e) => ({ rank: e.rank, title: e.track.title, average: e.average, votes: e.voterCount })),
+    });
+  };
   const hub = new LiveHub();
+  const lyricsProvider = new LyricsProvider({ dataDir });
+  const webIngest = new WebIngestMusicAdapter({ lyricsProvider });
+  const recentFeed = new RecentChatFeed();
   const demo = new DemoMusicSource();
   demo.setOnChange(() => tick());
 
@@ -104,6 +137,10 @@ export async function createSongRateApp(options?: {
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,OPTIONS");
     if (req.method === "OPTIONS") {
+      if (req.path === "/api/music/ingest") {
+        // Browser userscripts (QQ / NetEase web) preflight this endpoint; advertise only what it accepts.
+        res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+      }
       res.status(204).end();
       return;
     }
@@ -123,7 +160,10 @@ export async function createSongRateApp(options?: {
     } else if (settings.musicSource === "smtc") {
       music = new SmtcMusicSource();
     } else if (settings.musicSource === "auto") {
-      autoMusic = new AutoMusicSource(settings.connections.nowPlayingUrl, demo);
+      autoMusic = new AutoMusicSource(settings.connections.nowPlayingUrl, demo, demoMode, {
+        webIngest,
+        lyricsProvider,
+      });
       music = autoMusic;
     } else {
       music = demo;
@@ -132,16 +172,50 @@ export async function createSongRateApp(options?: {
     activeMusicKey = musicSourceKey(settings);
   };
 
+  const recordChat = (event: ChatEvent, log: ScoreLogItem) => {
+    recentFeed.push({
+      platform: String(event.platform || "ingest"),
+      username: event.username,
+      message: event.message,
+      parsedScore: log.score,
+      accepted: log.accepted,
+      reason: log.reason,
+    });
+  };
+
   const ingest = (event: ChatEvent) => {
-    engine.ingestChat(event, Date.now());
+    const log = engine.ingestChat(event, Date.now());
+    recordChat(event, log);
+    if (event.platform !== "bilibili") {
+      runtimeLog.log("chat.message", {
+        platform: event.platform,
+        user: event.username,
+        message: event.message,
+        accepted: log.accepted,
+        reason: log.reason,
+      });
+    } else {
+      runtimeLog.log("rating.vote", { platform: event.platform, score: log.score, accepted: log.accepted, reason: log.reason });
+    }
     broadcast();
+    return log;
+  };
+
+  const enrichExplicitSourceLyrics = (snapshot: ReturnType<MusicSource["getSnapshot"]>) => {
+    const source = settingsStore.get().musicSource;
+    if (source !== "smtc" && source !== "now-playing") return snapshot;
+    if (!snapshot.track || snapshot.lyric?.hasLyric) return snapshot;
+    const lyric = lyricsProvider.getLyricState(snapshot.track, snapshot.positionMs);
+    return lyric.hasLyric ? { ...snapshot, lyric } : snapshot;
   };
 
   const currentState = (): LiveState => {
     const now = Date.now();
-    const playback = music.getSnapshot();
+    const playback = enrichExplicitSourceLyrics(music.getSnapshot());
     engine.observePlayback(playback, now);
     const snap = engine.snapshot(now);
+    persistLeaderboard("state");
+    observeRatingTransitions(snap);
     const settings = settingsStore.get();
     maybeAutoPeek(snap.phase, snap.leaderboard.length);
     if (!settings.overlay.showLeaderboard && leaderboardVisible) {
@@ -166,7 +240,37 @@ export async function createSongRateApp(options?: {
       scoreLog: snap.scoreLog,
       settings: redactSecrets(settings),
       overlayUrl: overlayUrl(settings, options?.port ?? PORT),
+      demoMode,
+      recentMessages: recentFeed.list(),
+      lastChatReceivedAt: recentFeed.lastReceivedAt(),
     };
+  };
+
+  let lastSessionId: string | null = null;
+  let lastFinalId: string | null = null;
+  let manualStartPending = false;
+  const observeRatingTransitions = (snap: ReturnType<RatingEngine["snapshot"]>) => {
+    const sessionId = snap.rating?.sessionId ?? null;
+    if (sessionId && sessionId !== lastSessionId) {
+      runtimeLog.log("rating.start", {
+        cause: manualStartPending ? "manual" : "auto",
+        sessionId,
+        track: snap.rating?.track.title,
+        artist: snap.rating?.track.artist,
+      });
+    }
+    if (sessionId) manualStartPending = false;
+    lastSessionId = sessionId;
+    const finalId = snap.finalRating?.sessionId ?? null;
+    if (finalId && finalId !== lastFinalId) {
+      runtimeLog.log("rating.settle", {
+        sessionId: finalId,
+        track: snap.finalRating?.track.title,
+        average: snap.finalRating?.average,
+        votes: snap.finalRating?.voterCount,
+      });
+    }
+    lastFinalId = finalId;
   };
 
   const statusOrIdle = (id: string, label: string) =>
@@ -188,7 +292,7 @@ export async function createSongRateApp(options?: {
   });
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, name: "songrate", version: "0.1.0" });
+    res.json({ ok: true, name: "songrate", version: "0.2.0-demo" });
   });
 
   app.get("/api/state", (_req, res) => {
@@ -222,14 +326,36 @@ export async function createSongRateApp(options?: {
   app.put("/api/settings", writeSettings);
   app.put("/api/config", writeSettings);
 
+  const musicIngestCors = (_req: express.Request, res: express.Response, next: express.NextFunction) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    next();
+  };
+  app.options("/api/music/ingest", musicIngestCors, (_req, res) => {
+    res.status(204).end();
+  });
+  app.post("/api/music/ingest", musicIngestCors, (req, res) => {
+    try {
+      const snapshot = webIngest.ingest(req.body);
+      broadcast();
+      res.json({ ok: true, playback: snapshot });
+    } catch (error) {
+      if (error instanceof WebIngestError) {
+        res.status(400).json({ ok: false, error: error.message });
+        return;
+      }
+      throw error;
+    }
+  });
+
   app.post("/api/chat/ingest", (req, res) => {
     const event = normalizeChatPayload(req.body, String(req.body?.platform || "ingest"));
     if (!event) {
       res.status(400).json({ ok: false, error: "Unrecognized chat payload" });
       return;
     }
-    const log = engine.ingestChat(event, Date.now());
-    broadcast();
+    const log = ingest(event);
     res.json({ ok: true, log });
   });
 
@@ -254,23 +380,64 @@ export async function createSongRateApp(options?: {
     const platform = String(req.body?.platform || "");
     adapters.get(platform)?.stop();
     adapters.delete(platform);
+    runtimeLog.log("chat.disconnect", { platform });
     broadcast();
     res.json({ ok: true });
   });
 
   app.post("/api/rating/trigger", (_req, res) => {
-    engine.triggerRating(Date.now());
+    manualStartPending = true;
+    const result = engine.manualTrigger(Date.now());
+    if (!result.ok) {
+      manualStartPending = false;
+      runtimeLog.log("rating.trigger_rejected", { cause: "manual", reason: result.reason });
+      broadcast();
+      if (result.reason === "already-active") {
+        res.status(409).json({ ok: false, error: "Rating already active for this track", reason: result.reason });
+        return;
+      }
+      res.status(400).json({ ok: false, error: "No track is playing, so a rating cannot be started", reason: result.reason });
+      return;
+    }
+    runtimeLog.log("rating.trigger", { cause: "manual", sessionId: result.sessionId });
     broadcast();
     res.json({ ok: true, state: currentState() });
   });
+
+  const finishRating = (_req: express.Request, res: express.Response) => {
+    const result = engine.finishRating(Date.now());
+    if (!result.ok) {
+      runtimeLog.log("rating.finish_rejected", { reason: result.reason });
+      res.status(409).json({ ok: false, error: "No active rating round to settle", reason: result.reason });
+      return;
+    }
+    runtimeLog.log("rating.finish_early", {
+      sessionId: result.sessionId,
+      ranked: result.ranked,
+      votes: result.voterCount,
+    });
+    broadcast();
+    persistLeaderboard("settle-early");
+    res.json({ ok: true, ranked: result.ranked, state: currentState() });
+  };
+  app.post("/api/rating/finish", finishRating);
+  app.post("/api/rating/settle", finishRating);
 
   app.post("/api/rating/skip", (_req, res) => {
-    engine.skipRating(Date.now());
+    const skipped = engine.skipRating(Date.now());
+    runtimeLog.log("rating.skip", { skipped });
     broadcast();
     res.json({ ok: true, state: currentState() });
   });
 
+  const rejectSimInProduction = (res: express.Response): boolean => {
+    if (demoMode) return false;
+    res.status(403).json({ ok: false, error: "Simulated votes are disabled in production mode" });
+    return true;
+  };
+
   app.post("/api/sim/vote", (req, res) => {
+    if (rejectSimInProduction(res)) return;
     const event: ChatEvent = {
       platform: "mock",
       userId: String(req.body?.userId || `manual-${Date.now()}`),
@@ -279,15 +446,18 @@ export async function createSongRateApp(options?: {
       timestamp: Date.now(),
     };
     const log = engine.ingestChat(event, Date.now());
+    recordChat(event, log);
     broadcast();
     res.json({ ok: true, log });
   });
 
   app.post("/api/sim/viewers", async (req, res) => {
+    if (rejectSimInProduction(res)) return;
     const count = Math.min(80, Math.max(1, Number(req.body?.count) || 30));
     const events = simulateViewers(count);
     for (const event of events) {
-      engine.ingestChat(event, Date.now());
+      const log = engine.ingestChat(event, Date.now());
+      recordChat(event, log);
       broadcast();
       await new Promise((resolve) => setTimeout(resolve, 40));
     }
@@ -295,6 +465,10 @@ export async function createSongRateApp(options?: {
   });
 
   app.post("/api/sim/track", (req, res) => {
+    if (!demoMode) {
+      res.status(403).json({ ok: false, error: "Demo track controls are disabled in production mode" });
+      return;
+    }
     const action = String(req.body?.action || "next");
     const demoActive = music === demo || Boolean(autoMusic?.usingDemo());
     if (!demoActive) {
@@ -310,6 +484,7 @@ export async function createSongRateApp(options?: {
 
   const clearLeaderboard = (_req: express.Request, res: express.Response) => {
     engine.resetLeaderboard();
+    persistLeaderboard("clear");
     setLeaderboardVisible(false);
     broadcast();
     res.json({ ok: true, leaderboard: [], leaderboardVisible: false, state: currentState() });
@@ -411,8 +586,11 @@ export async function createSongRateApp(options?: {
     let adapter: ChatAdapter | null = null;
     if (platform === "twitch") adapter = new TwitchChatAdapter(connections.twitchChannel, ingest);
     if (platform === "bilibili") {
-      adapter = new BilibiliChatAdapter(connections.bilibiliRoomId, ingest, connections.bilibiliSessdata);
+      adapter = new BilibiliChatAdapter(connections.bilibiliRoomId, ingest, connections.bilibiliSessdata, (event, detail) =>
+        runtimeLog.log(event, detail),
+      );
     }
+    runtimeLog.log("chat.connect", { platform });
     if (platform === "tiktok") {
       adapter = new TikTokChatAdapter(connections.tiktokUsername, ingest, connections.tiktokApiKey);
     }
@@ -466,6 +644,8 @@ export async function createSongRateApp(options?: {
       clearInterval(interval);
       clearPeekTimer();
       settingsStore.flush();
+      persistLeaderboard("shutdown");
+      runtimeLog.log("server.stop", {});
       for (const adapter of adapters.values()) await adapter.stop();
       await music.stop();
       liveWss.close();

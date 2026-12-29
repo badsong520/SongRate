@@ -267,7 +267,7 @@ a { color: var(--accent-mint); }
   display: grid;
   gap: 2px;
   overflow: hidden;
-  max-height: 240px;
+  max-height: 520px;
   opacity: 1;
   transition: max-height 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -593,3 +593,86 @@ a { color: var(--accent-mint); }
   .workspace { grid-template-columns: 1fr; }
   .topbar { padding: 0 16px; }
 }
+
+.choice-row {
+  display: grid;
+  gap: 6px;
+  padding: 6px 0 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.choice-pills {
+  display: flex;
+  margin-bottom: 2px;
+}
+.choice-pills button {
+  cursor: pointer;
+}
+
+/* Windows QA fixes: leaderboard table, demo badge, adapter diagnostics */
+.board-table-wrap { margin-top: 14px; }
+.board-table-wrap h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; opacity: 0.86; }
+.board-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.board-table th, .board-table td { padding: 7px 8px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.board-table th { font-weight: 500; opacity: 0.62; }
+.board-table td b { display: block; font-weight: 600; }
+.board-table td span { display: block; opacity: 0.62; font-size: 12px; }
+.board-table tr.provisional td { opacity: 0.78; font-style: italic; }
+.board-table .board-empty { opacity: 0.6; text-align: center; }
+.demo-badge { align-self: center; font-size: 12px; padding: 3px 8px; border-radius: 999px; background: rgba(255, 196, 92, 0.16); color: #ffd79a; }
+.action-pill:disabled { opacity: 0.42; cursor: not-allowed; }
+.adapter-diagnostics { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 10px 0 0; font-size: 12px; }
+.adapter-diagnostics div { display: flex; justify-content: space-between; gap: 8px; }
+.adapter-diagnostics dt { opacity: 0.62; }
+.adapter-diagnostics dd { margin: 0; }
+.adapter-diagnostics dd.has-error, .error-text { color: #ff9b9b; }
+
+/* Rating timing selector */
+.timing-setting { display: grid; gap: 6px; margin-bottom: 12px; }
+.timing-seg { grid-template-columns: 1fr 1fr; margin-bottom: 0; }
+.timing-seg button { min-height: 34px; line-height: 1.25; white-space: normal; }
+
+/* Live chat feed / 3-second pre-stream check */
+.chat-feed-panel { margin-top: 20px; }
+.chat-feed-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.chat-feed-head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-secondary); }
+.chat-feed-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.chat-feed-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); display: inline-block; }
+.chat-feed-status.live { color: var(--accent-mint); }
+.chat-feed-status.live .chat-feed-dot { background: var(--accent-mint); animation: chatFeedPulse 1.6s ease-in-out infinite; }
+@keyframes chatFeedPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(120, 230, 190, 0.45); }
+  50% { box-shadow: 0 0 0 5px rgba(120, 230, 190, 0); }
+}
+.chat-feed-last { margin: 8px 0 6px; font-size: 12px; color: var(--text-muted); }
+.chat-feed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.chat-feed-list li {
+  display: grid;
+  grid-template-columns: auto minmax(48px, 0.8fr) minmax(0, 1.6fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 12px;
+}
+.chat-feed-platform {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+}
+.chat-feed-user, .chat-feed-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-feed-user { color: var(--text-secondary); }
+.chat-feed-result { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.chat-feed-score { color: var(--accent-mint); font-weight: 600; }
+.chat-feed-list li:not(.accepted) .chat-feed-score { color: var(--text-secondary); }
+.chat-feed-noscore, .chat-feed-reason, .chat-feed-list time { color: var(--text-muted); }
+.chat-feed-tip { margin-top: 8px; }
+
+/* Web player bridge copy */
+.web-bridge-copy { display: grid; gap: 4px; margin: 4px 0 10px; justify-items: start; }
+.web-bridge-btn { height: auto; min-height: 28px; padding: 4px 10px; border: 1px solid rgba(255, 255, 255, 0.1); }

@@ -56,16 +56,74 @@ function expandPacket(packet: BiliPacket): BiliPacket[] {
 }
 
 export function decodeJsonPayloads(buffer: Buffer): unknown[] {
-  const out: unknown[] = [];
-  for (const packet of decodePackets(buffer)) {
-    if (packet.opcode !== OP_MESSAGE && packet.opcode !== OP_AUTH_REPLY) continue;
+  return decodeFrames(buffer).frames
+    .filter((frame) => frame.json !== undefined)
+    .map((frame) => frame.json);
+}
+
+export interface BiliFrame {
+  opcode: number;
+  json?: unknown;
+}
+
+export interface BiliDecodeResult {
+  frames: BiliFrame[];
+  packetCount: number;
+  errors: string[];
+}
+
+/**
+ * Decode a WebSocket frame, keeping every packet opcode (so auth replies can be
+ * inspected) and collecting decode/parse errors instead of silently dropping them.
+ */
+export function decodeFrames(buffer: Buffer): BiliDecodeResult {
+  const frames: BiliFrame[] = [];
+  const errors: string[] = [];
+  let packets: BiliPacket[] = [];
+  try {
+    packets = decodePackets(buffer);
+  } catch (error) {
+    errors.push("packet decode failed: " + (error instanceof Error ? error.message : String(error)));
+    return { frames, packetCount: 0, errors };
+  }
+  if (packets.length === 0 && buffer.length > 0) {
+    errors.push("no complete packet in " + buffer.length + "-byte frame");
+  }
+  for (const packet of packets) {
+    if (packet.opcode !== OP_MESSAGE && packet.opcode !== OP_AUTH_REPLY) {
+      frames.push({ opcode: packet.opcode });
+      continue;
+    }
     const text = packet.payload.toString("utf8").trim();
-    if (!text) continue;
+    if (!text) {
+      frames.push({ opcode: packet.opcode });
+      continue;
+    }
     try {
-      out.push(JSON.parse(text));
-    } catch {
-      // ignore non-json frames
+      frames.push({ opcode: packet.opcode, json: JSON.parse(text) });
+    } catch (error) {
+      frames.push({ opcode: packet.opcode });
+      errors.push(
+        "json parse failed (op " + packet.opcode + "): " + (error instanceof Error ? error.message : String(error)),
+      );
     }
   }
-  return out;
+  return { frames, packetCount: packets.length, errors };
+}
+
+export function buildAuthPayload(input: {
+  uid: number;
+  roomid: number;
+  key: string;
+  buvid: string;
+}): string {
+  return JSON.stringify({
+    uid: input.uid,
+    roomid: input.roomid,
+    protover: 3,
+    buvid: input.buvid,
+    platform: "web",
+    type: 2,
+    key: input.key,
+  });
 }
