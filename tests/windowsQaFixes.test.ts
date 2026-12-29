@@ -32,7 +32,7 @@ async function startApp(demoMode: boolean, musicSource = "demo") {
     body: JSON.stringify({
       musicSource,
       connections: { nowPlayingUrl: "http://127.0.0.1:9" },
-      rating: { minPlayDurationSec: 0, ratingDurationSec: 120, settlementDurationSec: 5 },
+      rating: { minPlayDurationSec: 0, ratingDurationSec: 120, settlementDurationSec: 5, ratingTimingMode: "after-song" },
     }),
   });
   return { app, base, dir, settingsPath };
@@ -176,7 +176,7 @@ describe("fix 3: leaderboard persistence and settle early", () => {
   }, 30000);
 
   it("engine finishRating keeps votes while skipRating discards them", () => {
-    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating });
+    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" });
     engine.observePlayback({ track: track("歌一"), state: "playing", positionMs: 0, updatedAt: 0, lyric: { currentLine: null, nextLine: null, hasLyric: false } }, 1000);
     expect(engine.manualTrigger(2000).ok).toBe(true);
     engine.ingestChat({ platform: "mock", userId: "u", username: "u", message: "6", timestamp: 2100 }, 2100);
@@ -272,7 +272,7 @@ describe("fix 1 & 2: overlay source", () => {
     const edge = readFileSync(join(process.cwd(), "src/web/overlay/EdgeMorph.tsx"), "utf8");
     expect(edge).not.toContain("open > 0.88");
     const dash = readFileSync(join(process.cwd(), "src/web/dashboard/DashboardApp.tsx"), "utf8");
-    expect(dash).toContain("/api/rating/finish");
+    expect(dash).toContain("/api/live/connect-url");
     expect(dash).toContain("demoMode &&");
   });
 });

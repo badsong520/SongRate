@@ -37,7 +37,7 @@ describe("overlay leaderboard visibility", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         musicSource: "demo",
-        rating: { minPlayDurationSec: 0, ratingDurationSec: 5, settlementDurationSec: 5 },
+        rating: { minPlayDurationSec: 0, ratingDurationSec: 5, settlementDurationSec: 5 , ratingTimingMode: "after-song" },
         overlay: { showLeaderboard: true, leaderboardAutoPeek: true, leaderboardPeekSec: 2, leaderboardMaxItems: 5 },
       }),
     });

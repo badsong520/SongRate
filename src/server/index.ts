@@ -1,3 +1,4 @@
+import { parseLiveUrl } from "../shared/liveUrlParser.js";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
@@ -292,7 +293,7 @@ export async function createSongRateApp(options?: {
   });
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, name: "songrate", version: "0.2.0-demo" });
+    res.json({ ok: true, name: "songrate", version: "0.1.0-minimal-demo" });
   });
 
   app.get("/api/state", (_req, res) => {
@@ -357,6 +358,76 @@ export async function createSongRateApp(options?: {
     }
     const log = ingest(event);
     res.json({ ok: true, log });
+  });
+
+  app.post("/api/live/connect-url", async (req, res) => {
+    const rawUrl = String(req.body?.url ?? req.body?.input ?? "").trim();
+    const parsed = parseLiveUrl(rawUrl);
+    if (!parsed) {
+      res.status(400).json({
+        ok: false,
+        error: "Unable to recognize live room URL or ID (supports Bilibili, Douyin, Twitch, TikTok)",
+      });
+      return;
+    }
+    const currentConn = settingsStore.get().connections;
+    const patchConn: Partial<typeof currentConn> = {};
+    if (parsed.platform === "bilibili") {
+      patchConn.bilibiliRoomId = parsed.roomId;
+      if (typeof req.body?.bilibiliSessdata === "string") {
+        patchConn.bilibiliSessdata = req.body.bilibiliSessdata.trim();
+      }
+    } else if (parsed.platform === "twitch") {
+      patchConn.twitchChannel = parsed.roomId;
+    } else if (parsed.platform === "douyin") {
+      patchConn.douyinRoomId = parsed.roomId;
+      if (typeof req.body?.douyinWsUrl === "string" && req.body.douyinWsUrl.trim()) {
+        patchConn.douyinWsUrl = req.body.douyinWsUrl.trim();
+      }
+    } else if (parsed.platform === "tiktok") {
+      patchConn.tiktokUsername = parsed.roomId;
+      if (typeof req.body?.tiktokApiKey === "string") {
+        patchConn.tiktokApiKey = req.body.tiktokApiKey.trim();
+      }
+    }
+    const settings = settingsStore.update({
+      connections: { ...currentConn, ...patchConn },
+    });
+    try {
+      await connectPlatform(parsed.platform, settings.connections);
+      broadcast();
+      res.json({
+        ok: true,
+        platform: parsed.platform,
+        roomId: parsed.roomId,
+        normalizedUrl: parsed.normalizedUrl,
+        status: adapters.get(parsed.platform)?.getStatus(),
+      });
+    } catch (error) {
+      res.status(500).json({
+        ok: false,
+        platform: parsed.platform,
+        roomId: parsed.roomId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  app.post("/api/live/disconnect", (req, res) => {
+    const platform = String(req.body?.platform || "").trim();
+    if (platform) {
+      adapters.get(platform)?.stop();
+      adapters.delete(platform);
+      runtimeLog.log("chat.disconnect", { platform });
+    } else {
+      for (const [id, adapter] of adapters.entries()) {
+        adapter.stop();
+        runtimeLog.log("chat.disconnect", { platform: id });
+      }
+      adapters.clear();
+    }
+    broadcast();
+    res.json({ ok: true });
   });
 
   app.post("/api/chat/connect", async (req, res) => {

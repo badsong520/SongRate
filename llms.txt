@@ -1,62 +1,37 @@
-# SongRate
+# SongRate Minimal Edition (v0.1.0-minimal-demo)
 
-> v0.2.0-demo — **Demo 测试版 / Pre-release** for testing and community feedback.
->
-> Local live song-rating overlay for streamers. Dashboard and API: http://127.0.0.1:8787
+> Single unified morphing playback/rating OBS overlay + zero-clutter single-screen dashboard for streamers.
+> Demo 测试版 / Demo preview release — local HTTP/WebSocket server on http://127.0.0.1:8787.
 
-SongRate watches the current track, lets viewers rate during the song or after it ends, reads 1–10 scores from chat, and serves a transparent OBS overlay.
+## Quick Start for AI Agents
+- Health check: GET http://127.0.0.1:8787/api/health
+- Full live state & 3-second chat self-check: GET http://127.0.0.1:8787/api/state
+- Connect ANY live room (auto-detects Bilibili / Douyin / Twitch / TikTok):
+  POST http://127.0.0.1:8787/api/live/connect-url
+  Body: {"url": "https://live.bilibili.com/1925375298", "bilibiliSessdata": "(optional)"}
+- Disconnect live room:
+  POST http://127.0.0.1:8787/api/live/disconnect
+  Body: {}
+- Push web player track heartbeat (CORS enabled, 35s TTL, auto LRCLIB synced lyrics):
+  POST http://127.0.0.1:8787/api/music/ingest
+  Body: {"title":"Lemon","artist":"米津玄師","durationMs":255000,"positionMs":42000,"state":"playing","coverUrl":"..."}
+- Push chat message / score:
+  POST http://127.0.0.1:8787/api/chat/ingest
+  Body: {"platform":"twitch","userId":"u1","username":"viewer","message":"9"}
+- Update toggles: PUT http://127.0.0.1:8787/api/settings
 
-## Setup docs
+## Overlay URL & Query Params (OBS Browser Source 1920x1080)
+http://127.0.0.1:8787/overlay?showTicker=true&showCover=true&coverSpin=false&showLyrics=true&showTitle=true&ratingIndicator=dot&ratingStyle=line-bare&idleReturnSec=7
+- ratingIndicator: dot | rocket (21px horizontal rocket with calm slow-breathing flame in rating mode)
+- ratingStyle: line-bare | line-glass
+- No leaderboard in Minimal Edition; single unified morphing rail smoothly transitions playback progress <-> live rating (returns to live playback after 7s idle).
 
-- [AI_SETUP.md](AI_SETUP.md): exact endpoints, JSON config, and the safe setup sequence for an AI assistant
-- [README.md](README.md): 简体中文说明，含 Demo 测试版提示
-- [README.en.md](README.en.md): English user guide, including the Demo preview notice
-- [README.zh-CN.md](README.zh-CN.md): 简体中文说明，内容与默认 README 相同
+## Logs & Docs
+- Runtime log: data/logs/songrate-runtime.log
+- Full AI setup guide: AI_SETUP.md
 
-## Local endpoints
-
-- GET `/api/health`
-- GET/PUT `/api/config` and `/api/settings`
-- GET `/api/state` (secrets redacted)
-- POST `/api/chat/connect`, `/api/chat/disconnect`, `/api/chat/ingest`
-- POST `/api/rating/trigger` (400 if no track; 409 if the same song is already being rated)
-- POST `/api/rating/finish` (alias `/api/rating/settle`) settles early and ranks the song; POST `/api/rating/skip` discards the round
-- POST `/api/music/ingest` receives web player data; required `title`, optional `artist`, `album`, `coverUrl`, `positionMs`, `durationMs`, `state`, `source`, `lyricsLrc`
-- POST `/api/sim/vote`, `/api/sim/viewers`, `/api/sim/track` require `SONGRATE_DEMO_MODE=1`; otherwise return 403
-- POST `/api/leaderboard/clear` (alias `/api/leaderboard/reset`) clears the persistent ranking and broadcasts the empty board
-- WS `/ws/live`, `/ws/ingest`
-- GET `/dashboard`, `/overlay`
-
-Now Playing: `http://127.0.0.1:9863/api/query`  
-douyinLive: `http://127.0.0.1:1088`
-
-## Config
-
-Music source: `auto` (default) | `now-playing` | `smtc` | `demo` (demo tracks only; hidden from the dashboard in normal mode but still accepted by the config API; do not use for live streaming)  
-Platforms: Bilibili, Douyin, Twitch, TikTok  
-Overlay toggles: now playing, rating card, leaderboard, cover, title, lyrics, density curve  
-Appearance: presets `glacier` / `deepspace` / `sakura`, per-module scales, card/bubble opacity, accent color  
-Module positions: `xPct` / `yPct` in `[0, 100]`  
-Default timings: rating 60s, settlement 30s, min play 15s
-
-## v0.2.0-demo features
-
-- Rating timing: `rating.ratingTimingMode` = `during-song` (rate during playback, latest vote replaces the viewer's previous one by default, settles on track change) or `after-song` (default, rate after the song)
-- Single-line display: `overlay.ratingLayout` = `card` | `standalone-bare` | `standalone-glass`; inside the card, `overlay.ratingStyle` = `card` | `line-bare` (Style A bare) | `line-glass` (Style B glass capsule); `overlay.ratingLineShowMeta` toggles standalone score and votes
-- Indicator: `overlay.ratingIndicator` = `dot` | `rocket`; brightness increases from 0 to 10; the 21px horizontal rocket 🚀 has a slow flame (2.2–2.6 seconds)
-- Static rating card border with a separate settlement shimmer; long titles stay clipped to their text area
-- Automatic synced LRC lyrics from LRCLIB, cached locally in `data/lyrics-cache.json` (up to 300 tracks); hidden when unavailable
-- Web player bridge: QQ Music / NetEase Cloud Music userscript copied from the dashboard, or custom POSTs to `/api/music/ingest`; requires `musicSource: auto`; expires after 35 seconds without updates
-- Pre-stream check: dashboard highlights chat from the last 3 seconds; `GET /api/state` includes `recentMessages` and `lastChatReceivedAt`; rotating logs in `data/logs/songrate-runtime.log`
-- Bilibili: supports `DANMU_MSG` and `DANMU_MSG:` suffixed commands, sends `buvid`, waits for authentication, and rotates `host_list` servers
-- Normal mode shows only real data and never generates simulated votes; enable simulation explicitly with `SONGRATE_DEMO_MODE=1` only for testing
-- Leaderboard persists in `data/leaderboard.json`; the dashboard shows the live ranking and separate settle-early and skip actions
-
-Never echo `SESSDATA` or API keys. After setup, give the user `http://127.0.0.1:8787/overlay`.
-
-## Authors / Credits (作者与致谢)
-
-1. **果冻殿下** (`@badsong520`)
-2. **Grok Bot**
-3. **编程助手（Grok Build）**
-4. **视觉设计**
+## Authors
+1. 果冻殿下 (@badsong520)
+2. Grok Bot
+3. 编程助手（Grok Build）
+4. 视觉设计

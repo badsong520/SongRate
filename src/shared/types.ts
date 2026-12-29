@@ -123,6 +123,7 @@ export interface OverlaySettings {
   ratingStyle: RatingStyle;
   ratingIndicator: RatingIndicator;
   ratingLineShowMeta: boolean;
+  ratingIdleReturnSec: number;
   showTitle: boolean;
   showLyrics: boolean;
   marquee: boolean;
@@ -257,7 +258,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     overlapPolicy: "finalize",
     settlementDurationSec: 30,
     finalDisplaySec: 30,
-    ratingTimingMode: "after-song",
+    ratingTimingMode: "during-song",
   },
   overlay: {
     style: "frameless",
@@ -268,7 +269,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     showNowPlaying: true,
     showRating: true,
     showTicker: true,
-    showLeaderboard: true,
+    showLeaderboard: false,
     leaderboardMaxItems: 5,
     leaderboardAutoPeek: false,
     leaderboardPeekSec: 5,
@@ -278,9 +279,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
     showDistribution: true,
     distributionMode: "curve",
     ratingLayout: DEFAULT_RATING_LAYOUT,
-    ratingStyle: DEFAULT_RATING_STYLE,
+    ratingStyle: "line-bare",
     ratingIndicator: DEFAULT_RATING_INDICATOR,
     ratingLineShowMeta: DEFAULT_RATING_LINE_SHOW_META,
+    ratingIdleReturnSec: 7,
     showTitle: true,
     showLyrics: true,
     marquee: true,

@@ -59,14 +59,17 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
   next.overlay.showNowPlaying = next.overlay.showNowPlaying !== false;
   next.overlay.showRating = next.overlay.showRating !== false;
   const overlayPatch = isObject(patch.overlay) ? patch.overlay : null;
+  if (overlayPatch && typeof overlayPatch.showTicker === "boolean") {
+    next.overlay.showTicker = overlayPatch.showTicker;
+  } else if (typeof next.overlay.showTicker !== "boolean") {
+    next.overlay.showTicker = true;
+  }
   if (overlayPatch && typeof overlayPatch.showLeaderboard === "boolean") {
     next.overlay.showLeaderboard = overlayPatch.showLeaderboard;
-  } else if (overlayPatch && typeof overlayPatch.showTicker === "boolean") {
-    next.overlay.showLeaderboard = overlayPatch.showTicker;
   } else if (typeof next.overlay.showLeaderboard !== "boolean") {
-    next.overlay.showLeaderboard = next.overlay.showTicker !== false;
+    next.overlay.showLeaderboard = false;
   }
-  next.overlay.showTicker = next.overlay.showLeaderboard;
+  next.overlay.ratingIdleReturnSec = clamp(Number(next.overlay.ratingIdleReturnSec ?? 7), 2, 30);
   next.overlay.leaderboardMaxItems = clamp(Number(next.overlay.leaderboardMaxItems ?? 5), 1, 10);
   next.overlay.leaderboardAutoPeek = next.overlay.leaderboardAutoPeek === true;
   next.overlay.leaderboardPeekSec = clamp(Number(next.overlay.leaderboardPeekSec ?? 5), 2, 15);
@@ -119,7 +122,7 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
 /** Strictly accepts "during-song" | "after-song"; anything else keeps the fallback (default "after-song"). */
 export function normalizeRatingTimingMode(
   value: unknown,
-  fallback: "during-song" | "after-song" = "after-song",
+  fallback: "during-song" | "after-song" = "during-song",
 ): "during-song" | "after-song" {
   if (value === "during-song" || value === "after-song") return value;
   return fallback === "during-song" ? "during-song" : "after-song";

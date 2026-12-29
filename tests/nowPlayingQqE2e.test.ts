@@ -219,7 +219,7 @@ describe("QQ Music now-playing-service protocol", () => {
         rating: {
           ratingDurationSec: 60,
           settlementDurationSec: 5,
-          minPlayDurationSec: 0,
+          minPlayDurationSec: 0, ratingTimingMode: "after-song",
         },
       }),
     });

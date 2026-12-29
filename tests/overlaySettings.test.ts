@@ -23,7 +23,7 @@ describe("overlay appearance settings", () => {
     expect(DEFAULT_SETTINGS.overlay.scale).toBe(1);
     expect(DEFAULT_SETTINGS.rating.settlementDurationSec).toBe(30);
     expect(DEFAULT_SETTINGS.rating.ratingDurationSec).toBe(60);
-    expect(DEFAULT_SETTINGS.overlay.showLeaderboard).toBe(true);
+    expect(DEFAULT_SETTINGS.overlay.showLeaderboard).toBe(false);
     expect(DEFAULT_SETTINGS.overlay.leaderboardMaxItems).toBe(5);
     expect(DEFAULT_SETTINGS.overlay.leaderboardAutoPeek).toBe(false);
     expect(DEFAULT_SETTINGS.overlay.modulePositions).toEqual({
@@ -173,7 +173,7 @@ describe("overlay appearance settings", () => {
     expect(url).toContain("showLyrics=true");
     expect(url).toContain("marquee=true");
     expect(url).toContain("position=top-right");
-    expect(url).toContain("leaderboard=1");
+    expect(url).toContain("leaderboard=0");
     expect(url).toContain("leaderboardMax=5");
     expect(url).not.toContain("bg=preview");
     expect(url).not.toContain("preview=1");

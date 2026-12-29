@@ -9,7 +9,7 @@ on:
       tag:
         description: Release tag for a manual Demo build
         required: false
-        default: v0.1.0-demo
+        default: v0.1.0-minimal-demo
 
 permissions:
   contents: write
@@ -41,11 +41,11 @@ jobs:
       - name: Publish Demo preview release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v0.1.0-demo' }}
-          name: SongRate ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v0.1.0-demo' }} Demo 测试版
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v0.1.0-minimal-demo' }}
+          name: SongRate Minimal ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v0.1.0-minimal-demo' }} Demo 测试版
           prerelease: true
           fail_on_unmatched_files: true
-          files: release/SongRate-win-x64.zip
+          files: release/SongRate-Minimal-win-x64.zip
           body: |
             ## SongRate Demo 测试版 / Demo Preview
 
@@ -55,8 +55,8 @@ jobs:
 
             ### 已验证 / Verified
             - 自动化测试 / Automated tests
-            - 深色工作室控制台 v2 / Dark studio dashboard v2
-            - Liquid Glass OBS 叠加层 / Liquid Glass OBS overlay
+            - 极简控制台 / Minimal dashboard
+            - 播放进度与评分互变的单一 OBS 叠加层 / Unified playback and rating OBS overlay
             - 只读协议检查 / Read-only protocol checks
 
             ### 仍待验证 / Still awaiting verification
@@ -64,7 +64,7 @@ jobs:
             - 真实 Windows QQ 音乐 / 网易云 / Spotify 采集（Now Playing / SMTC） / Real Windows QQ Music / NetEase / Spotify capture via Now Playing / SMTC
             - 长时间 OBS 稳定性 / Long-session OBS stability
 
-            下载 `SongRate-win-x64.zip`，解压后运行 `Start-SongRate.bat`。
-            Download `SongRate-win-x64.zip`, unzip it, and run `Start-SongRate.bat`.
+            下载 `SongRate-Minimal-win-x64.zip`，解压后运行 `Start-SongRate-Minimal.bat`。
+            Download `SongRate-Minimal-win-x64.zip`, unzip it, and run `Start-SongRate-Minimal.bat`.
 
             仓库 / Repository: https://github.com/badsong520/SongRate

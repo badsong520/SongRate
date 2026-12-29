@@ -1,7 +1,7 @@
 {
   "name": "songrate",
-  "version": "0.2.0-demo",
-  "description": "Open-source live song rating overlay and local control app for streamers.",
+  "version": "0.1.0-minimal-demo",
+  "description": "SongRate Minimal Edition — single unified morphing playback/rating OBS overlay and zero-clutter live streamer dashboard.",
   "license": "MIT",
   "type": "module",
   "private": false,

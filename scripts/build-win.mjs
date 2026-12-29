@@ -5,8 +5,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = join(root, "release", "SongRate-win-x64");
-const zipPath = join(root, "release", "SongRate-win-x64.zip");
+const outDir = join(root, "release", "SongRate-Minimal-win-x64");
+const zipPath = join(root, "release", "SongRate-Minimal-win-x64.zip");
 const bun = process.env.BUN_BIN || "bun";
 
 function run(command, args, extraEnv = {}) {
@@ -33,7 +33,7 @@ run(bun, [
   "--compile",
   "--target=bun-windows-x64",
   "--outfile",
-  join(outDir, "SongRate.exe"),
+  join(outDir, "SongRate-Minimal.exe"),
   join(root, "dist", "server", "index.js"),
 ]);
 
@@ -42,16 +42,16 @@ cpSync(join(root, "AI_SETUP.md"), join(outDir, "AI_SETUP.md"));
 cpSync(join(root, "llms.txt"), join(outDir, "llms.txt"));
 cpSync(join(root, "LICENSE"), join(outDir, "LICENSE"));
 writeFileSync(
-  join(outDir, "Start-SongRate.bat"),
+  join(outDir, "Start-SongRate-Minimal.bat"),
   [
     "@echo off",
-    "echo SongRate 正在运行，请最小化此窗口，关闭它将停止插件 / SongRate is running — minimize this window (closing it stops the plugin).",
-    "cd /d \"%~dp0\"",
-    "set \"SONGRATE_PACKAGED=1\"",
-    "set \"SONGRATE_OPEN=1\"",
-    "echo SongRate dashboard: http://127.0.0.1:8787/dashboard",
-    "echo SongRate overlay:   http://127.0.0.1:8787/overlay",
-    "\"%~dp0SongRate.exe\"",
+    "echo SongRate 极简版正在运行，请最小化此窗口，关闭它将停止插件 / SongRate Minimal Edition is running — minimize this window.",
+    'cd /d "%~dp0"',
+    'set "SONGRATE_PACKAGED=1"',
+    'set "SONGRATE_OPEN=1"',
+    "echo Dashboard: http://127.0.0.1:8787/dashboard",
+    "echo Overlay:   http://127.0.0.1:8787/overlay",
+    '"%~dp0SongRate-Minimal.exe"',
     "if errorlevel 1 pause",
     "",
   ].join("\r\n"),
@@ -59,24 +59,20 @@ writeFileSync(
 writeFileSync(
   join(outDir, "README.txt"),
   [
-    "SongRate Windows x64 portable — Demo 测试版 / Demo Preview v0.2.0-demo",
+    "SongRate Minimal Edition Windows x64 portable — Demo 测试版 v0.1.0-minimal-demo",
     "",
-    "This is an early Demo preview for testing and community feedback.",
-    "Windows 11 double-click launch, SmartScreen, real player capture, and long OBS sessions still need verification.",
-    "",
-    "1. Double-click Start-SongRate.bat or SongRate.exe",
+    "1. Double-click Start-SongRate-Minimal.bat or SongRate-Minimal.exe",
     "2. Open http://127.0.0.1:8787/dashboard",
-    "3. Add http://127.0.0.1:8787/overlay as an OBS Browser Source",
+    "3. Paste ANY live room URL (Bilibili / Douyin / Twitch / TikTok) and click Connect",
+    "4. Add http://127.0.0.1:8787/overlay as an OBS Browser Source (1920x1080)",
     "",
-    "No Node.js install is required.",
-    "Keep dist\\web next to SongRate.exe so the dashboard, overlay, preview backdrops, and Inter fonts can load.",
-    "Keep this window open while streaming. Minimize it if needed; closing it stops the plugin.",
+    "AI self-operation guide: see AI_SETUP.md and llms.txt in this folder.",
     "",
   ].join("\r\n"),
 );
 
 rmSync(zipPath, { force: true });
-const zip = spawnSync("zip", ["-r", "-q", zipPath, "SongRate-win-x64"], {
+const zip = spawnSync("zip", ["-r", "-q", zipPath, "SongRate-Minimal-win-x64"], {
   cwd: join(root, "release"),
   stdio: "inherit",
 });

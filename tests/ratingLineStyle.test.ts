@@ -11,7 +11,7 @@ import { RatingMorph, ratingCardHeight } from "../src/web/overlay/RatingMorph";
 
 describe("minimal line rating styles", () => {
   it("keeps the rating card as the default", () => {
-    expect(DEFAULT_SETTINGS.overlay.ratingStyle).toBe("card");
+    expect(DEFAULT_SETTINGS.overlay.ratingStyle).toBe("line-bare");
     expect(DEFAULT_SETTINGS.overlay.ratingIndicator).toBe("dot");
     expect(DEFAULT_SETTINGS.overlay.ratingLineShowMeta).toBe(true);
   });
@@ -64,7 +64,7 @@ describe("minimal line rating styles", () => {
     expect(url).toContain("ratingStyle=line-glass");
     expect(url).toContain("ratingIndicator=rocket");
     expect(url).toContain("ratingLineMeta=false");
-    expect(buildOverlayUrl(DEFAULT_SETTINGS.overlay)).toContain("ratingStyle=card");
+    expect(buildOverlayUrl(DEFAULT_SETTINGS.overlay)).toContain("ratingStyle=line-bare");
   });
 
   it("follows the 0→10 luminance curve without going pitch black", () => {

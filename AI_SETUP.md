@@ -1,173 +1,99 @@
-# SongRate AI setup
+# SongRate 极简版 (Minimal Edition) — AI 全自动操作指南
 
-> 当前为 **Demo 测试版（`v0.2.0-demo`）**，用于测试和收集社区反馈。This is a **Demo preview / Pre-release (`v0.2.0-demo`)** for testing and community feedback. Bilibili reception and the new features still need further verification on Windows.
-This file is for an AI assistant that is configuring SongRate on the user's machine. Follow it exactly. Never print, log, or repeat secrets such as `SESSDATA` or an Euler / TikTok API key. If a secret is already stored, refer to it only as set or unset.
+> **Demo 测试版提示**：当前为 `v0.1.0-minimal-demo` 测试版。所有接口均为本地 HTTP/WebSocket，默认运行在 `http://127.0.0.1:8787`（可通过 `SONGRATE_PORT` 环境变量覆盖）。正式模式默认关闭模拟投票（`demoMode: false`）。
 
-SongRate listens on `127.0.0.1:8787` after `npm start` or the Windows portable app.
+这份文档专为 **AI 助手 / 自动化 Agent** 编写，目标是让对面 AI **零猜测、3 步内完成启动、连直播间、连音乐、配置挂件与排障**。
 
-## Endpoints
+---
 
-| Method | URL | Purpose |
-| --- | --- | --- |
-| GET | `http://127.0.0.1:8787/api/health` | Confirm the local server is running |
-| GET | `http://127.0.0.1:8787/api/config` | Read the full JSON config, including secrets. Alias of `/api/settings` |
-| PUT | `http://127.0.0.1:8787/api/config` | Merge a partial JSON config. Alias of `/api/settings` |
-| GET | `http://127.0.0.1:8787/api/settings` | Same as `/api/config` |
-| PUT | `http://127.0.0.1:8787/api/settings` | Same as `/api/config` |
-| GET | `http://127.0.0.1:8787/api/state` | Live playback, rating, adapters, and a redacted config (`********` for secrets) |
-| POST | `http://127.0.0.1:8787/api/chat/connect` | Connect one platform. Body: `{ "platform": "bilibili" \| "douyin" \| "twitch" \| "tiktok", "connections": { ... } }` |
-| POST | `http://127.0.0.1:8787/api/chat/disconnect` | Disconnect one platform. Body: `{ "platform": "..." }` |
-| POST | `http://127.0.0.1:8787/api/chat/ingest` | Forward one chat line. Messages sent here count as real votes during an active round |
-| POST | `http://127.0.0.1:8787/api/music/ingest` | Push web player playback. Used when `musicSource` is `auto` |
-| POST | `http://127.0.0.1:8787/api/rating/trigger` | Open a rating window now. Returns 400 with `no-track`, or 409 with `already-active` for the same song without clearing votes |
-| POST | `http://127.0.0.1:8787/api/rating/finish` | Settle the active round early and add it to the leaderboard if it has votes. Alias: `/api/rating/settle` |
-| POST | `http://127.0.0.1:8787/api/rating/skip` | Skip and discard the current round without ranking it |
-| POST | `http://127.0.0.1:8787/api/sim/vote` | Local simulated vote. Requires `SONGRATE_DEMO_MODE=1`; otherwise returns 403 |
-| POST | `http://127.0.0.1:8787/api/sim/viewers` | Simulate a burst of viewer scores. Body: `{ "count": 30 }`. Requires `SONGRATE_DEMO_MODE=1`; otherwise returns 403 |
-| POST | `http://127.0.0.1:8787/api/sim/track` | Demo transport. Body: `{ "action": "next" \| "prev" \| "pause" }`. Requires `SONGRATE_DEMO_MODE=1`; otherwise returns 403 |
-| POST | `http://127.0.0.1:8787/api/leaderboard/clear` | Clear the persistent leaderboard and broadcast the empty board to `/overlay`. `/api/leaderboard/reset` is the same action |
-| WS | `ws://127.0.0.1:8787/ws/live` | Live state for the dashboard and overlay |
-| WS | `ws://127.0.0.1:8787/ws/ingest` | External chat ingest |
-| GET | `http://127.0.0.1:8787/dashboard` | Streamer dashboard |
-| GET | `http://127.0.0.1:8787/overlay` | OBS browser source. Do not add `preview=1` |
+## 一、核心概念（极简版与标准版的区别）
 
-Now Playing, if installed: `http://127.0.0.1:9863/api/query`  
-Douyin bridge, if installed: `http://127.0.0.1:1088` and default WS `ws://127.0.0.1:1088/ws/<roomId>`
+1. **单一融合挂件（无排行榜）**：画面里只有一个轻量挂件。
+   - 默认底线显示 **实时歌曲播放进度**（`1.5px` 银白细线 + 右侧时间戳）。
+   - 观众在播歌中随时发 `1–10` 分数时，底线丝滑变成 **实时评分轨**（`2.5px` 冰薄荷→纯白光带，右侧淡入 `均分 · 票数`，指示器从当前播放进度用临界阻尼弹簧平滑滑到 `score/10`）。
+   - 连续 **7 秒**（可配）无人发新票后，分值淡出，指示器再丝滑滑回 **实时歌曲播放进度**。
+2. **直播间单入口自动识别**：无需选择平台，直接把任意直播间链接（B 站 / 抖音 / Twitch / TikTok）发给 `POST /api/live/connect-url`。
+3. **音乐源全自动**：后台自动监听 Windows SMTC / Now Playing + 自动接收网页抓歌 `POST /api/music/ingest` + 自动通过 LRCLIB 拉取同步歌词（带本地缓存，无歌词时自动隐藏歌词行）。
 
-## Config fields
+---
 
-`PUT /api/config` accepts a partial object. Omitted fields stay unchanged.
+## 二、AI 3 步快速操作流程
 
-```json
-{
-  "language": "zh",
-  "musicSource": "auto",
-  "rating": {
-    "ratingDurationSec": 60,
-    "settlementDurationSec": 30,
-    "minPlayDurationSec": 15,
-    "ratingTimingMode": "after-song"
-  },
-  "overlay": {
-    "showNowPlaying": true,
-    "showRating": true,
-    "showLeaderboard": true,
-    "showCover": true,
-    "showTitle": true,
-    "showLyrics": true,
-    "distributionMode": "curve",
-    "ratingLayout": "card",
-    "ratingStyle": "card",
-    "ratingIndicator": "dot",
-    "ratingLineShowMeta": true,
-    "modulePositions": {
-      "nowPlaying": { "xPct": 2.08, "yPct": 62.4, "dockSide": "left", "collapsed": false },
-      "rating": null,
-      "leaderboard": null
-    },
-    "appearance": {
-      "preset": "glacier",
-      "cardAlpha": 0.62,
-      "bubbleAlpha": 0.85,
-      "accent": "#B6EEE0",
-      "bubbleColor": "#B6EEE0",
-      "syncBubbleColor": true,
-      "scaleAll": 1,
-      "scaleNowPlaying": 1,
-      "scaleRating": 1,
-      "scaleLeaderboard": 1,
-      "scaleBubble": 1
-    }
-  },
-  "connections": {
-    "twitchChannel": "",
-    "bilibiliRoomId": "",
-    "bilibiliSessdata": "",
-    "tiktokUsername": "",
-    "tiktokApiKey": "",
-    "douyinWsUrl": "ws://127.0.0.1:1088/ws/",
-    "douyinRoomId": "",
-    "nowPlayingUrl": "http://127.0.0.1:9863"
-  }
-}
+### 第 1 步：确认服务存活
+```bash
+curl -s http://127.0.0.1:8787/api/health
+# 期望返回: {"ok":true,...}
+```
+若未运行，执行 `npm run build && npm start`（或 Windows 下运行 `Start-SongRate-Minimal.bat`）。
+
+### 第 2 步：一键连接直播间（自动识别平台）
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/live/connect-url \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://live.bilibili.com/1925375298"}'
+```
+支持的 `url` 格式：
+- B 站：`https://live.bilibili.com/1925375298` 或纯数字房间号 `1925375298`（可选传 `"bilibiliSessdata":"..."` 防止 5 分钟后匿名脱敏）
+- Twitch：`https://www.twitch.tv/badsong520` 或 `@badsong520`
+- 抖音：`https://live.douyin.com/123456`（可选传 `"douyinWsUrl":"ws://127.0.0.1:1088/ws/"`）
+- TikTok：`https://www.tiktok.com/@username/live`
+
+断开连接：
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/live/disconnect -H "Content-Type: application/json" -d '{}'
 ```
 
-- `musicSource`: `auto` (default) | `now-playing` | `smtc` | `demo` (demo tracks; hidden from the dashboard unless `SONGRATE_DEMO_MODE=1`, but still selectable through the config API. Use `auto` for live streaming)
-- Platforms: Bilibili `bilibiliRoomId`, Douyin `douyinRoomId`, Twitch `twitchChannel`, TikTok `tiktokUsername`
-- Module toggles live under `overlay.show*`
-- Appearance presets: `glacier` (card 62%, bubble 85%, `#B6EEE0`), `deepspace` (76%, 88%, `#DCE8F2`), `sakura` (64%, 85%, `#F2D2DC`)
-- Scales are `0.7`–`1.4`. Card alpha is `0.3`–`0.9`. Bubble alpha is `0.4`–`1.0`
-- Dragged modules are stored as viewport percentages `xPct` / `yPct` in `[0, 100]`
-- Default live timings stay `60 / 30 / 15`
-
-`GET /api/state` redacts `bilibiliSessdata` and `tiktokApiKey`. Use `GET /api/config` only on localhost when you must know whether a secret is already set. Never echo the value.
-
-## Setup sequence
-
-1. Confirm SongRate: `GET http://127.0.0.1:8787/api/health`. If it is down, start it with `npm start` from the project folder, or the Windows portable launcher.
-2. Check Now Playing: `GET http://127.0.0.1:9863/api/query`. If it responds with a track, set `"musicSource": "now-playing"` or leave `"auto"`. If it fails, keep `"auto"`. Use `"demo"` only for a dry run when the user has started SongRate with `SONGRATE_DEMO_MODE=1`.
-3. If the user streams on Douyin, check `http://127.0.0.1:1088`. If the bridge is down, tell the user to start douyinLive. Do not invent a room id.
-4. Ask the user for the live platform and room / channel / username. Write only those public identifiers with `PUT /api/config`. Write `SESSDATA` or an API key only if the user explicitly provides one, and never repeat it back.
-5. `POST /api/chat/connect` with the chosen platform.
-6. Verify the loop without creating fake votes:
-   - Start a song and confirm `GET /api/state` shows the track in `playback.track`.
-   - If no rating is active and one is needed, `POST /api/rating/trigger`. Treat 409 `already-active` as meaning the current song is already open for rating.
-   - Ask the user to send any message in live chat, then `GET /api/state` and confirm it appears in `recentMessages` and that `lastChatReceivedAt` updated.
-   - Do not post synthetic scores to `/api/chat/ingest` or `/ws/ingest` during normal use: they count as votes and can persist to the leaderboard. For an offline dry run, use the `/api/sim/*` endpoints on a separate instance started with `SONGRATE_DEMO_MODE=1`.
-7. Give the user the ready overlay link: `http://127.0.0.1:8787/overlay`
-8. Tell them to add that URL as an OBS Browser Source at `1920×1080` with a transparent background.
-
-If a rating round ends with 0 votes, SongRate quietly hides the card and does not write a `0.0` leaderboard row. That is expected.
-
-Anonymous Bilibili rooms report `uid = 0`. SongRate keys those viewers by sender hash or masked nickname. `SESSDATA` enables strict per-UID dedupe.
-
-## v0.2.0-demo configuration and features
-
-### Rating timing
-
-- `rating.ratingTimingMode`: `"during-song"` lets viewers rate while the song plays. Each viewer's latest valid score replaces their previous one by default, and the round settles when the track changes. `"after-song"` is the default and opens the rating window after the song.
-- Only settled songs with at least one vote enter the leaderboard. The leaderboard persists in `data/leaderboard.json` and is shown on the dashboard. Use `POST /api/rating/finish` to settle early, or `POST /api/rating/skip` to discard; ask the user before discarding votes.
-
-### Minimalist rating display
-
-- Inside the original card: set `overlay.ratingLayout` to `"card"` and `overlay.ratingStyle` to `"line-bare"` (Style A, bare) or `"line-glass"` (Style B, glass capsule). `"card"` keeps the existing distribution curve or hidden setting.
-- Standalone line: set `overlay.ratingLayout` to `"standalone-bare"` or `"standalone-glass"`. `overlay.ratingLineShowMeta: false` hides the score and vote count on the standalone line.
-- `overlay.ratingIndicator`: `"dot"` (glowing white dot) or `"rocket"` (21px horizontal rocket with a slowly breathing flame, 2.2–2.6 seconds). The indicator glides slowly and grows brighter from 0 to 10.
-- Overlay URL parameters: `ratingLayout`, `ratingStyle`, `ratingIndicator`, and `ratingLineMeta`. Prefer the `overlayUrl` returned by `GET /api/state`.
-- The rating card border is static. The settlement shimmer is a separate layer.
-
-### Lyrics and web players
-
-- If the player supplies no lyrics, SongRate fetches synced LRC lyrics from LRCLIB and caches up to 300 tracks in `data/lyrics-cache.json`. If none are found, the lyric line is hidden.
-- For QQ Music Web or NetEase Cloud Music Web, copy the userscript with the dashboard's copy button and install it in Tampermonkey or Violentmonkey. The script is generated by `src/shared/webBridgeScript.ts`.
-- Custom bridges can send JSON to `POST /api/music/ingest` with `Content-Type: application/json`. Keep `musicSource` set to `"auto"`; an active web bridge takes priority over other sources.
-
-```json
-{
-  "title": "Lemon",
-  "artist": "米津玄師",
-  "album": "Lemon",
-  "coverUrl": "https://example.com/cover.jpg",
-  "positionMs": 1000,
-  "durationMs": 274301,
-  "state": "playing",
-  "source": "MyPlayer"
-}
+### 第 3 步：推送/检查音乐与验证挂件
+本地播放器（网易云 / QQ 音乐 / Spotify）会自动抓取；若是网页播放器或外部脚本，每 3 秒发一次心跳（35 秒 TTL，已开 CORS）：
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/music/ingest \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Lemon",
+    "artist": "米津玄師",
+    "durationMs": 255000,
+    "positionMs": 42000,
+    "state": "playing",
+    "coverUrl": "https://example.com/cover.jpg"
+  }'
 ```
 
-Only `title` is required; a missing title returns 400. Optional `lyricsLrc` supplies inline LRC. `state` can be `playing`, `paused`, `stopped`, or `none`. Send a heartbeat every 3 seconds; the web source expires after 35 seconds without one.
+---
 
-### Chat diagnostics
+## 三、全部开关与 OBS 叠加层 URL 参数
 
-- The dashboard's pre-stream check highlights chat received within the last 3 seconds. The same recent messages are available as `recentMessages` in `GET /api/state`.
-- Runtime logs are written to `data/logs/songrate-runtime.log` (2 MB per file, plus `.1` and `.2` rotations). Timestamps are UTC. `data/` is relative to the working directory.
-- Bilibili: SongRate accepts `DANMU_MSG` and `DANMU_MSG:...`, includes `buvid` in authentication, waits for a successful authentication reply before reporting connected, and rotates through `host_list` servers on reconnect. If no Bilibili chat arrives, check the adapter status and runtime log. Anonymous connections may be restricted by Bilibili; use the user's `SESSDATA` only if they explicitly provide it.
+可通过 `PUT /api/settings` 持久化，或直接拼在 OBS 浏览器源地址 `http://127.0.0.1:8787/overlay?...`（推荐画布 `1920×1080`）：
 
-### Normal mode and simulation
+| 功能 | `overlay` 设置字段 | URL 查询参数 | 可选值 / 默认值 |
+| --- | --- | --- | --- |
+| 投票气泡 | `showTicker` | `showTicker` / `ticker` | `true` / `false`（默认 `true`） |
+| 专辑封面 | `showCover` | `showCover` | `true` / `false`（默认 `true`） |
+| 旋转专辑封面 | `coverSpin` | `coverSpin` | `true` / `false`（默认 `false`） |
+| 同步歌词 | `showLyrics` | `showLyrics` | `true` / `false`（默认 `true`） |
+| 歌名与歌手 | `showTitle` | `showTitle` | `true` / `false`（默认 `true`） |
+| 指示器样式 | `ratingIndicator` | `ratingIndicator` | `dot`（白球）/ `rocket`（21px 横向小火箭） |
+| 轨道风格 | `ratingStyle` | `ratingStyle` | `line-bare`（纯净浮光线）/ `line-glass`（玻璃微胶囊） |
+| 无票退回秒数 | `ratingIdleReturnSec` | `idleReturnSec` | `2–30`（默认 `7`） |
 
-By default `demoMode` in `GET /api/state` is `false`. The preview shows only real ratings, with no placeholder scores or votes, and SongRate does not fall back to demo tracks. The `/api/sim/*` endpoints return 403. This applies to the published Demo pre-release as well. Enable simulation only by setting `SONGRATE_DEMO_MODE=1` before starting the server, and only with the user's agreement.
+示例：
+```
+http://127.0.0.1:8787/overlay?ratingIndicator=rocket&ratingStyle=line-glass&coverSpin=true&showTicker=true
+```
 
-## Authors / Credits (作者与致谢)
+---
+
+## 四、3 秒排障与日志诊断
+
+1. **看实时状态与最近 5 条原始弹幕**：`GET http://127.0.0.1:8787/api/state`
+   - 检查 `adapters` 中的 `status` 和 `diagnostics`（`packetsReceived` / `danmuCount` / `authMode` / `lastError`）。
+   - 检查 `recentMessages` 和 `lastChatReceivedAt`：直播间发一条 `1`，1 秒内应出现。
+   - 检查 `playback.track` 和 `playback.lyric.hasLyric`。
+2. **本地滚动运行日志**：`data/logs/songrate-runtime.log`（记录每次 WS/HTTP 弹幕、B 站鉴权、节点轮换与评分事件）。
+3. **测试端注入弹幕**：`POST /api/chat/ingest` 传入 `{"platform":"twitch","userId":"u1","username":"tester","message":"9"}` 可直接验证评分轨互变。
+
+---
+
+## 五、作者署名 / Credits
 
 1. **果冻殿下** (`@badsong520`)
 2. **Grok Bot**

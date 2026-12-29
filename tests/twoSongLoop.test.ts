@@ -37,7 +37,7 @@ describe("two-song consecutive rating loop", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         musicSource: "demo",
-        rating: { minPlayDurationSec: 0, ratingDurationSec: 5, settlementDurationSec: 5 },
+        rating: { minPlayDurationSec: 0, ratingDurationSec: 5, settlementDurationSec: 5 , ratingTimingMode: "after-song" },
       }),
     });
     await fetch(`${base}/api/leaderboard/reset`, { method: "POST" });
