@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag for a manual Demo build
+        required: false
+        default: v0.1.0-demo
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - name: Install zip
+        run: sudo apt-get update && sudo apt-get install -y zip
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/build-win.mjs
+
+      - name: Publish Demo preview release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v0.1.0-demo' }}
+          name: SongRate ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v0.1.0-demo' }} Demo 测试版
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: release/SongRate-win-x64.zip
+          body: |
+            ## SongRate Demo 测试版 / Demo Preview
+
+            当前为 **Demo 测试版**，用于测试和收集社区反馈。请勿把它当作已经完成 Windows 11 直播验证的正式版。
+
+            This is an **early Demo preview** for testing and community feedback. It is not a fully verified Windows 11 live-streaming release.
+
+            ### 已验证 / Verified
+            - 自动化测试 / Automated tests
+            - 深色工作室控制台 v2 / Dark studio dashboard v2
+            - Liquid Glass OBS 叠加层 / Liquid Glass OBS overlay
+            - 只读协议检查 / Read-only protocol checks
+
+            ### 仍待验证 / Still awaiting verification
+            - Windows 11 双击 `.exe` 与 SmartScreen / Windows 11 `.exe` double-click and SmartScreen
+            - 真实 Windows QQ 音乐 / 网易云 / Spotify 采集（Now Playing / SMTC） / Real Windows QQ Music / NetEase / Spotify capture via Now Playing / SMTC
+            - 长时间 OBS 稳定性 / Long-session OBS stability
+
+            下载 `SongRate-win-x64.zip`，解压后运行 `Start-SongRate.bat`。
+            Download `SongRate-win-x64.zip`, unzip it, and run `Start-SongRate.bat`.
+
+            仓库 / Repository: https://github.com/badsong520/SongRate

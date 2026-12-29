@@ -1,0 +1,1053 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  APPEARANCE_SWATCHES,
+  DEFAULT_APPEARANCE,
+  applyAppearancePreset,
+  normalizeAppearance,
+  type ScaleTarget,
+} from "../../shared/appearance";
+import { extractRoomId, type ConnectPlatform } from "../../shared/roomId";
+import { formatSessionRanking } from "../../shared/leaderboardText";
+import { buildOverlaySearch, buildOverlayUrl } from "../../shared/overlayUrl";
+import { EMPTY_MODULE_POSITIONS } from "../../shared/modulePositions";
+import type { AppSettings, LiveState } from "../../shared/types";
+import { htmlLang } from "../../shared/language";
+import { connectLive, fetchSettings, fetchState, post, saveSettings } from "../shared/api";
+import { localizeStatus, t, type Copy } from "../shared/i18n";
+
+type Backdrop = "moonlit" | "ocean" | "preview" | "grid";
+
+const BACKDROP_ORDER: Backdrop[] = ["moonlit", "ocean", "preview", "grid"];
+
+const ONBOARDING_KEY = "songrate.dashboard.onboardingDone";
+const OBS_COPIED_KEY = "songrate.dashboard.obsCopied";
+const NOW_PLAYING_RELEASES = "https://github.com/Widdit/now-playing-service/releases";
+const PREVIEW_WIDTH = 1150;
+const PREVIEW_HEIGHT = 647;
+
+function readFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeFlag(key: string): void {
+  try {
+    localStorage.setItem(key, "1");
+  } catch {
+    // Onboarding can still collapse for this session.
+  }
+}
+
+export function DashboardApp() {
+  const [state, setState] = useState<LiveState | null>(null);
+  const [draft, setDraft] = useState<AppSettings | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [toast, setToast] = useState("");
+  const [savedFlash, setSavedFlash] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [backdrop, setBackdrop] = useState<Backdrop>("moonlit");
+  const [obsCopied, setObsCopied] = useState(() => readFlag(OBS_COPIED_KEY));
+  const [onboardingHidden, setOnboardingHidden] = useState(() => readFlag(ONBOARDING_KEY));
+
+  useEffect(() => {
+    void Promise.all([fetchState(), fetchSettings()]).then(([next, settings]) => {
+      setState(next);
+      setDraft(settings);
+    });
+    return connectLive((next) => {
+      setState(next);
+      setDraft((current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          language: next.settings.language,
+          overlay: {
+            ...current.overlay,
+            modulePositions: next.settings.overlay.modulePositions ?? EMPTY_MODULE_POSITIONS,
+          },
+        };
+      });
+    });
+  }, []);
+
+  const copy = t(draft?.language ?? "zh");
+  const overlayUrl = useMemo(() => {
+    if (!draft) return state?.overlayUrl ?? "http://127.0.0.1:8787/overlay";
+    const origin = state?.overlayUrl ? new URL(state.overlayUrl).origin : location.origin;
+    return buildOverlayUrl(draft.overlay, origin, draft.language);
+  }, [draft, state]);
+  const overlaySrc = useMemo(() => {
+    const stageImage = backdrop === "moonlit" || backdrop === "ocean";
+    if (!draft) return `/overlay?preview=1${stageImage ? "" : `&bg=${backdrop}`}`;
+    return `/overlay?${buildOverlaySearch(
+      draft.overlay,
+      stageImage ? { preview: "1" } : { preview: "1", bg: backdrop },
+      draft.language,
+    )}`;
+  }, [draft, backdrop]);
+
+  useEffect(() => {
+    const language = draft?.language ?? "zh";
+    document.documentElement.lang = htmlLang(language);
+    document.title = language === "en" ? "SongRate · Live song rating" : "SongRate · 直播歌曲评分";
+  }, [draft?.language]);
+
+  const musicReady = Boolean(state?.playback.track);
+  const chatConnected = Boolean(state?.adapters.some((item) => item.status === "connected"));
+  const stepsDone = musicReady && chatConnected && obsCopied;
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setModalOpen(false);
+      setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!stepsDone || onboardingHidden) return;
+    const timer = window.setTimeout(() => {
+      writeFlag(ONBOARDING_KEY);
+      setOnboardingHidden(true);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [stepsDone, onboardingHidden]);
+
+  if (!state || !draft) return <div className="boot">SongRate</div>;
+
+  const flashSaved = () => {
+    setSavedFlash(true);
+    window.setTimeout(() => setSavedFlash(false), 1400);
+  };
+
+  const commit = async (patch: Partial<AppSettings> | Record<string, unknown>) => {
+    const saved = await saveSettings(patch);
+    setDraft(saved);
+    flashSaved();
+    return saved;
+  };
+
+  const patchOverlay = (overlay: Partial<AppSettings["overlay"]>) => {
+    setDraft({ ...draft, overlay: { ...draft.overlay, ...overlay } });
+    void commit({ overlay: { ...draft.overlay, ...overlay } });
+  };
+
+  const copyObs = async () => {
+    await navigator.clipboard.writeText(overlayUrl);
+    setCopied(true);
+    setObsCopied(true);
+    writeFlag(OBS_COPIED_KEY);
+    setToast(copy.obsToast);
+    window.setTimeout(() => setCopied(false), 1800);
+    window.setTimeout(() => setToast(""), 3500);
+  };
+
+  const connected = state.adapters.find((item) => item.status === "connected");
+  const connectedPlatform =
+    connected?.id === "bilibili"
+      ? copy.platformBilibili
+      : connected?.id === "douyin"
+        ? copy.platformDouyin
+        : connected?.id === "twitch"
+          ? copy.platformTwitch
+          : connected?.id === "tiktok"
+            ? copy.platformTiktok
+            : connected?.label;
+  const connectedRoom = connected ? roomLabel(connected.id, draft) : "";
+  const connectedLabel = connected
+    ? `${connectedPlatform}${connectedRoom ? ` · ${connectedRoom}` : ""}`
+    : copy.connectLive;
+
+  const cycleBackdrop = () => {
+    setBackdrop((current) => BACKDROP_ORDER[(BACKDROP_ORDER.indexOf(current) + 1) % BACKDROP_ORDER.length]!);
+  };
+
+  const backdropLabel =
+    backdrop === "moonlit"
+      ? copy.backdropMoonlit
+      : backdrop === "ocean"
+        ? copy.backdropOcean
+        : backdrop === "preview"
+          ? copy.backdropLight
+          : copy.backdropGrid;
+
+  const resetPositions = () => {
+    try {
+      localStorage.removeItem("songrate.overlay.modulePositions");
+    } catch {
+      // Server reset still clears the live overlay.
+    }
+    patchOverlay({ modulePositions: { ...EMPTY_MODULE_POSITIONS } });
+  };
+
+  return (
+    <div className="dash">
+      <header className="topbar">
+        <div className="brand">
+          <span className="logo">SR</span>
+          <strong>SongRate</strong>
+        </div>
+        <div className="top-actions">
+          <button className={`connect-pill ${connected ? "live" : ""}`} onClick={() => setModalOpen(true)}>
+            <i />
+            {connected && <b className="platform-badge">{connectedPlatform}</b>}
+            <span>{connected ? connectedRoom || connectedLabel : connectedLabel}</span>
+          </button>
+          <button className="obs-cta" onClick={() => void copyObs()}>
+            {copied ? copy.copiedCheck : copy.copyObs}
+          </button>
+          <button
+            className="lang-pill"
+            onClick={() => void commit({ language: draft.language === "zh" ? "en" : "zh" })}
+          >
+            中 / EN
+          </button>
+          <button className="gear" aria-label={copy.moreSettings} onClick={() => setDrawerOpen(true)}>
+            ⚙
+          </button>
+        </div>
+      </header>
+
+      <div className={`onboarding ${onboardingHidden ? "gone" : ""} ${stepsDone ? "complete" : ""}`}>
+        <button className={musicReady ? "done" : ""} onClick={() => setDrawerOpen(true)}>
+          {musicReady ? "✓ " : ""}① {copy.stepMusic}
+        </button>
+        <span>·</span>
+        <button className={chatConnected ? "done" : ""} onClick={() => setModalOpen(true)}>
+          {chatConnected ? "✓ " : ""}② {copy.stepChat}
+        </button>
+        <span>·</span>
+        <button className={obsCopied ? "done" : ""} onClick={() => void copyObs()}>
+          {obsCopied ? "✓ " : ""}③ {copy.stepObs}
+        </button>
+      </div>
+
+      <main className="workspace">
+        <section className="stage-panel studio-panel">
+          <div className="stage-head">
+            <h1>{copy.previewStage}</h1>
+            <div className="stage-tools">
+              <button className="subtle-pill" onClick={cycleBackdrop}>{backdropLabel}</button>
+              <button className="subtle-pill" onClick={resetPositions}>{copy.resetPositions}</button>
+            </div>
+          </div>
+          <PreviewStage backdrop={backdrop} src={overlaySrc} title={copy.previewFrame} />
+          <div className="rehearsal">
+            <div className="media-pill">
+              <button aria-label={copy.prevTrack} onClick={() => void post("/api/sim/track", { action: "prev" })}>‹</button>
+              <button aria-label={copy.pause} onClick={() => void post("/api/sim/track", { action: "pause" })}>
+                {state.playback.state === "paused" ? "▶" : "❚❚"}
+              </button>
+              <button aria-label={copy.nextTrack} onClick={() => void post("/api/sim/track", { action: "next" })}>›</button>
+            </div>
+            <div className="action-pills">
+              <button className="action-pill" onClick={() => void post("/api/rating/trigger")}>{copy.startRating}</button>
+              <button className="action-pill" onClick={() => void post("/api/sim/viewers", { count: 30 })}>{copy.simulateVotes}</button>
+            </div>
+            <label className="board-switch">
+              <span>{copy.expandBoard}</span>
+              <Switch
+                checked={state.leaderboardVisible}
+                onChange={(visible) => void post("/api/overlay/leaderboard", { visible })}
+              />
+            </label>
+          </div>
+        </section>
+
+        <section className="display-panel studio-panel">
+          <h2>{copy.displayTitle}</h2>
+          <GroupCard
+            title={copy.nowPlaying}
+            checked={draft.overlay.showNowPlaying}
+            onMaster={(showNowPlaying) => patchOverlay({ showNowPlaying })}
+          >
+            <ToggleRow label={copy.albumCover} checked={draft.overlay.showCover !== false} onChange={(showCover) => patchOverlay({ showCover })} />
+            <ToggleRow label={copy.spinDisc} checked={draft.overlay.coverSpin === true} onChange={(coverSpin) => patchOverlay({ coverSpin })} />
+            <ToggleRow label={copy.titleArtist} checked={draft.overlay.showTitle !== false} onChange={(showTitle) => patchOverlay({ showTitle })} />
+            <ToggleRow label={copy.syncedLyrics} checked={draft.overlay.showLyrics !== false} onChange={(showLyrics) => patchOverlay({ showLyrics })} />
+            <ToggleRow label={copy.titleMarquee} checked={draft.overlay.marquee !== false} onChange={(marquee) => patchOverlay({ marquee })} />
+          </GroupCard>
+          <GroupCard
+            title={copy.ratingCard}
+            checked={draft.overlay.showRating}
+            onMaster={(showRating) => patchOverlay({ showRating })}
+          >
+            <ToggleRow
+              label={copy.showDistribution}
+              checked={(draft.overlay.distributionMode ?? "curve") !== "off"}
+              onChange={(on) => patchOverlay({ distributionMode: on ? "curve" : "off", showDistribution: on })}
+            />
+          </GroupCard>
+          <GroupCard
+            title={copy.sessionBoard}
+            checked={draft.overlay.showLeaderboard !== false}
+            onMaster={(showLeaderboard) => patchOverlay({ showLeaderboard, showTicker: showLeaderboard })}
+          >
+            <ToggleRow
+              label={copy.autoExpand}
+              checked={draft.overlay.leaderboardAutoPeek === true}
+              onChange={(leaderboardAutoPeek) => patchOverlay({ leaderboardAutoPeek })}
+            />
+          </GroupCard>
+        </section>
+      </main>
+
+      {savedFlash && <div className="saved-flash">{copy.savedFlash}</div>}
+      {toast && <div className="toast">{toast}</div>}
+
+      {modalOpen && (
+        <ConnectModal
+          copy={copy}
+          draft={draft}
+          state={state}
+          onClose={() => setModalOpen(false)}
+          onDraft={setDraft}
+          onCommit={commit}
+        />
+      )}
+      {drawerOpen && (
+        <SettingsDrawer
+          copy={copy}
+          draft={draft}
+          state={state}
+          onClose={() => setDrawerOpen(false)}
+          onDraft={setDraft}
+          onCommit={commit}
+        />
+      )}
+    </div>
+  );
+}
+
+function PreviewStage({
+  backdrop,
+  src,
+  title,
+}: {
+  backdrop: Backdrop;
+  src: string;
+  title: string;
+}) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.45);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const update = () => setScale(stage.clientWidth / PREVIEW_WIDTH);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={stageRef} className={`preview-stage preview-viewport bg-${backdrop}`}>
+      <iframe
+        title={title}
+        src={src}
+        style={{
+          width: PREVIEW_WIDTH,
+          height: PREVIEW_HEIGHT,
+          transform: `scale(${scale})`,
+          transformOrigin: "top left",
+        }}
+      />
+    </div>
+  );
+}
+
+function roomLabel(platform: string, settings: AppSettings): string {
+  if (platform === "bilibili") return settings.connections.bilibiliRoomId;
+  if (platform === "douyin") return settings.connections.douyinRoomId;
+  if (platform === "twitch") return settings.connections.twitchChannel;
+  if (platform === "tiktok") return settings.connections.tiktokUsername;
+  return "";
+}
+
+function Switch({
+  checked,
+  onChange,
+  size = "master",
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  size?: "master" | "sub";
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      className={`switch ${size} ${checked ? "on" : ""}`}
+      onClick={() => onChange(!checked)}
+    >
+      <span />
+    </button>
+  );
+}
+
+function ToggleRow({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className="toggle-row">
+      <span>{label}</span>
+      <Switch size="sub" checked={checked} onChange={onChange} />
+    </div>
+  );
+}
+
+function GroupCard({
+  title,
+  checked,
+  onMaster,
+  children,
+}: {
+  title: string;
+  checked: boolean;
+  onMaster: (next: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <article className={`group-card module-card ${checked ? "" : "dimmed"}`}>
+      <header>
+        <h3>{title}</h3>
+        <Switch checked={checked} onChange={onMaster} />
+      </header>
+      <div className="group-body">{children}</div>
+    </article>
+  );
+}
+
+function ConnectModal({
+  copy,
+  draft,
+  state,
+  onClose,
+  onDraft,
+  onCommit,
+}: {
+  copy: Copy;
+  draft: AppSettings;
+  state: LiveState;
+  onClose: () => void;
+  onDraft: (next: AppSettings) => void;
+  onCommit: (patch: Partial<AppSettings> | Record<string, unknown>) => Promise<AppSettings>;
+}) {
+  const [platform, setPlatform] = useState<ConnectPlatform>("bilibili");
+  const [advanced, setAdvanced] = useState(false);
+  const saveTimer = useRef<number | null>(null);
+  const queueSave = (connections: AppSettings["connections"]) => {
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      void onCommit({ connections });
+    }, 280);
+  };
+  const status = state.adapters.find((item) => item.id === platform);
+  const connected = status?.status === "connected";
+  const value = roomLabel(platform, draft);
+  const placeholder =
+    platform === "bilibili"
+      ? copy.bilibiliPlaceholder
+      : platform === "douyin"
+        ? copy.douyinPlaceholder
+        : platform === "twitch"
+          ? copy.twitchPlaceholder
+          : copy.tiktokPlaceholder;
+
+  const setRoom = (raw: string) => {
+    const extracted = extractRoomId(platform, raw);
+    const connections = { ...draft.connections };
+    if (platform === "bilibili") connections.bilibiliRoomId = extracted;
+    if (platform === "douyin") connections.douyinRoomId = extracted;
+    if (platform === "twitch") connections.twitchChannel = extracted;
+    if (platform === "tiktok") connections.tiktokUsername = extracted;
+    onDraft({ ...draft, connections });
+    queueSave(connections);
+  };
+
+  const patchConnections = (patch: Partial<AppSettings["connections"]>) => {
+    const connections = { ...draft.connections, ...patch };
+    onDraft({ ...draft, connections });
+    queueSave(connections);
+  };
+
+  const connect = async () => {
+    const extracted = extractRoomId(platform, value);
+    const connections = { ...draft.connections };
+    if (platform === "bilibili") connections.bilibiliRoomId = extracted;
+    if (platform === "douyin") connections.douyinRoomId = extracted;
+    if (platform === "twitch") connections.twitchChannel = extracted;
+    if (platform === "tiktok") connections.tiktokUsername = extracted;
+    await onCommit({ connections });
+    await post("/api/chat/connect", { platform, connections });
+  };
+
+  const roomFieldLabel =
+    platform === "bilibili"
+      ? copy.bilibili
+      : platform === "douyin"
+        ? copy.douyinLiveRoom
+        : platform === "twitch"
+          ? copy.twitch
+          : copy.tiktok;
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="glass-modal" onClick={(event) => event.stopPropagation()}>
+        <header className="modal-head">
+          <div>
+            <h2>{copy.connectLive}</h2>
+            <p className="modal-sub">{copy.connectSubtitle}</p>
+          </div>
+          <button className="modal-close" onClick={onClose} aria-label={copy.closeModal}>×</button>
+        </header>
+        <div className="platform-seg">
+          {([
+            ["bilibili", copy.platformBilibili, <BilibiliIcon key="bili" />],
+            ["douyin", copy.platformDouyin, <DouyinIcon key="douyin" />],
+            ["twitch", copy.platformTwitch, <TwitchIcon key="twitch" />],
+            ["tiktok", copy.platformTiktok, <TiktokIcon key="tiktok" />],
+          ] as const).map(([id, label, icon]) => (
+            <button key={id} className={platform === id ? "on" : ""} onClick={() => setPlatform(id)}>
+              {icon}
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+        <label className="field-label">
+          {roomFieldLabel}
+          <input
+            value={value}
+            placeholder={placeholder}
+            onChange={(event) => setRoom(event.target.value)}
+            onPaste={(event) => {
+              const text = event.clipboardData.getData("text");
+              if (!text) return;
+              event.preventDefault();
+              setRoom(text);
+            }}
+          />
+        </label>
+        {platform === "douyin" && <p className="helper">{copy.douyinBridgeNote}</p>}
+        <button className="advanced-toggle" onClick={() => setAdvanced((open) => !open)}>
+          {advanced ? "▾" : "▸"} {copy.advancedOptions}
+        </button>
+        {advanced && (
+          <div className="advanced">
+            <SecretField
+              label={copy.bilibiliSessdata}
+              value={draft.connections.bilibiliSessdata}
+              showLabel={copy.showSecret}
+              hideLabel={copy.hideSecret}
+              onChange={(bilibiliSessdata) => patchConnections({ bilibiliSessdata })}
+            />
+            <p className="helper">{copy.sessdataDedupeNote}</p>
+            <SecretField
+              label={copy.tiktokApiKey}
+              value={draft.connections.tiktokApiKey}
+              showLabel={copy.showSecret}
+              hideLabel={copy.hideSecret}
+              onChange={(tiktokApiKey) => patchConnections({ tiktokApiKey })}
+            />
+            <label>
+              {copy.douyinUrl}
+              <input
+                value={draft.connections.douyinWsUrl}
+                onChange={(event) => patchConnections({ douyinWsUrl: event.target.value })}
+              />
+            </label>
+          </div>
+        )}
+        <footer>
+          <span className="status-line">
+            <i className={status?.status || "disconnected"} />
+            {localizeStatus(status?.detail, draft.language)}
+          </span>
+          {connected ? (
+            <button className="disconnect" onClick={() => void post("/api/chat/disconnect", { platform })}>
+              {copy.disconnectLive}
+            </button>
+          ) : (
+            <button className="obs-cta" onClick={() => void connect()}>{copy.connectLive}</button>
+          )}
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function SecretField({
+  label,
+  value,
+  showLabel,
+  hideLabel,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  showLabel: string;
+  hideLabel: string;
+  onChange: (next: string) => void;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <label>
+      {label}
+      <span className="secret-field">
+        <input
+          type={visible ? "text" : "password"}
+          value={value}
+          autoComplete="off"
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <button type="button" className="secret-eye" onClick={() => setVisible((open) => !open)} aria-label={visible ? hideLabel : showLabel}>
+          {visible ? "🙈" : "👁"}
+        </button>
+      </span>
+    </label>
+  );
+}
+
+function BilibiliIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="6" width="18" height="13" rx="3.5" stroke="#00AEEC" strokeWidth="2" />
+      <path d="M8 3.5L10.5 6M16 3.5L13.5 6" stroke="#00AEEC" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="9.2" cy="12.5" r="1.3" fill="#00AEEC" />
+      <circle cx="14.8" cy="12.5" r="1.3" fill="#00AEEC" />
+    </svg>
+  );
+}
+
+function DouyinIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M14.5 4v10.2a3.3 3.3 0 1 1-2.5-3.2" stroke="#FE2C55" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M14.5 4c.8 2.2 2.4 3.6 4.5 4" stroke="#25F4EE" strokeWidth="2.1" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function TwitchIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M5 3h15v11l-4 4h-3.5L9.5 21v-3H5V3z" fill="#9146FF" />
+      <path d="M11 7.5v4M15.5 7.5v4" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function TiktokIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M14 4v10.2a3.3 3.3 0 1 1-2.4-3.2" stroke="#FFFFFF" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M14 4c.8 2.1 2.4 3.5 4.5 3.9" stroke="#25F4EE" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M13.2 4.8v9.8a3.3 3.3 0 0 1-4.8 2.9" stroke="#FE2C55" strokeWidth="1.3" strokeLinecap="round" opacity="0.85" />
+    </svg>
+  );
+}
+
+function SettingsDrawer({
+  copy,
+  draft,
+  state,
+  onClose,
+  onDraft,
+  onCommit,
+}: {
+  copy: Copy;
+  draft: AppSettings;
+  state: LiveState;
+  onClose: () => void;
+  onDraft: (next: AppSettings) => void;
+  onCommit: (patch: Partial<AppSettings> | Record<string, unknown>) => Promise<AppSettings>;
+}) {
+  const nowPlayingDown =
+    draft.musicSource === "now-playing"
+      ? state.musicStatus.status !== "connected"
+      : draft.musicSource === "auto" && state.musicStatus.detail.includes("demo");
+
+  const setRating = (patch: Partial<AppSettings["rating"]>) => {
+    void onCommit({ rating: { ...draft.rating, ...patch } });
+  };
+  const urlTimer = useRef<number | null>(null);
+  const appearanceTimer = useRef<number | null>(null);
+  const [scaleTarget, setScaleTarget] = useState<ScaleTarget>("all");
+  const [customAccent, setCustomAccent] = useState(false);
+  const appearance = normalizeAppearance(draft.overlay.appearance ?? DEFAULT_APPEARANCE);
+  const saveNowPlayingUrl = (nowPlayingUrl: string) => {
+    const connections = { ...draft.connections, nowPlayingUrl };
+    onDraft({ ...draft, connections });
+    if (urlTimer.current) window.clearTimeout(urlTimer.current);
+    urlTimer.current = window.setTimeout(() => {
+      void onCommit({ connections });
+    }, 280);
+  };
+  const saveAppearance = (nextAppearance: ReturnType<typeof normalizeAppearance>) => {
+    const overlay = { ...draft.overlay, appearance: nextAppearance };
+    onDraft({ ...draft, overlay });
+    if (appearanceTimer.current) window.clearTimeout(appearanceTimer.current);
+    appearanceTimer.current = window.setTimeout(() => {
+      void onCommit({ overlay: { appearance: nextAppearance } });
+    }, 80);
+  };
+  const scaleValue =
+    scaleTarget === "all"
+      ? appearance.scaleAll
+      : scaleTarget === "nowPlaying"
+        ? appearance.scaleNowPlaying
+        : scaleTarget === "rating"
+          ? appearance.scaleRating
+          : scaleTarget === "leaderboard"
+            ? appearance.scaleLeaderboard
+            : appearance.scaleBubble;
+  const setScaleValue = (next: number) => {
+    const key =
+      scaleTarget === "all"
+        ? "scaleAll"
+        : scaleTarget === "nowPlaying"
+          ? "scaleNowPlaying"
+          : scaleTarget === "rating"
+            ? "scaleRating"
+            : scaleTarget === "leaderboard"
+              ? "scaleLeaderboard"
+              : "scaleBubble";
+    saveAppearance(normalizeAppearance({ ...appearance, preset: "custom", [key]: next }, appearance));
+  };
+
+  return (
+    <div className="drawer-backdrop" onClick={onClose}>
+      <aside className="drawer" onClick={(event) => event.stopPropagation()}>
+        <header>
+          <h2>{copy.moreSettings}</h2>
+          <button className="gear" onClick={onClose} aria-label={copy.moreSettings}>×</button>
+        </header>
+
+        <section className="appearance-section">
+          <div className="appearance-head">
+            <h3>{copy.appearanceTitle}</h3>
+            <button className="reset-look" onClick={() => saveAppearance({ ...DEFAULT_APPEARANCE })}>
+              ↺ {copy.restoreDefault}
+            </button>
+          </div>
+          <div className="preset-row">
+            {([
+              ["glacier", copy.presetGlacier, "#B6EEE0"],
+              ["deepspace", copy.presetDeepspace, "#DCE8F2"],
+              ["sakura", copy.presetSakura, "#F2D2DC"],
+            ] as const).map(([id, label, color]) => (
+              <button
+                key={id}
+                className={`preset-card ${appearance.preset === id ? "on" : ""}`}
+                onClick={() => saveAppearance(applyAppearancePreset(id, appearance))}
+              >
+                <i style={{ background: color }} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="scale-pills">
+            {([
+              ["all", copy.scaleAll],
+              ["nowPlaying", copy.nowPlaying],
+              ["rating", copy.scaleRating],
+              ["leaderboard", copy.scaleLeaderboard],
+              ["bubble", copy.scaleBubble],
+            ] as const).map(([id, label]) => (
+              <button key={id} className={scaleTarget === id ? "on" : ""} onClick={() => setScaleTarget(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className="slider-row">
+            <span>{copy.sizeScale}</span>
+            <b>{Math.round(scaleValue * 100)}%</b>
+            <input
+              className="studio-slider"
+              type="range"
+              min={70}
+              max={140}
+              step={5}
+              value={Math.round(scaleValue * 100)}
+              onChange={(event) => setScaleValue(Number(event.target.value) / 100)}
+            />
+          </label>
+          <label className="slider-row">
+            <span>{copy.cardOpacity}</span>
+            <b>{Math.round(appearance.cardAlpha * 100)}%</b>
+            <input
+              className="studio-slider"
+              type="range"
+              min={30}
+              max={90}
+              step={1}
+              value={Math.round(appearance.cardAlpha * 100)}
+              onChange={(event) =>
+                saveAppearance(normalizeAppearance({ ...appearance, preset: "custom", cardAlpha: Number(event.target.value) / 100 }, appearance))
+              }
+            />
+          </label>
+          <label className="slider-row">
+            <span>{copy.bubbleOpacity}</span>
+            <b>{Math.round(appearance.bubbleAlpha * 100)}%</b>
+            <input
+              className="studio-slider"
+              type="range"
+              min={40}
+              max={100}
+              step={1}
+              value={Math.round(appearance.bubbleAlpha * 100)}
+              onChange={(event) =>
+                saveAppearance(normalizeAppearance({ ...appearance, preset: "custom", bubbleAlpha: Number(event.target.value) / 100 }, appearance))
+              }
+            />
+          </label>
+          <div className="swatch-row">
+            {APPEARANCE_SWATCHES.map((color) => (
+              <button
+                key={color}
+                className={`swatch ${appearance.accent === color ? "on" : ""}`}
+                style={{ background: color }}
+                aria-label={color}
+                onClick={() =>
+                  saveAppearance(
+                    normalizeAppearance(
+                      {
+                        ...appearance,
+                        preset: "custom",
+                        accent: color,
+                        bubbleColor: appearance.syncBubbleColor ? color : appearance.bubbleColor,
+                      },
+                      appearance,
+                    ),
+                  )
+                }
+              />
+            ))}
+            <label className={`swatch custom ${customAccent ? "on" : ""}`}>
+              +
+              <input
+                type="color"
+                value={appearance.accent}
+                onChange={(event) => {
+                  setCustomAccent(true);
+                  const color = event.target.value.toUpperCase();
+                  saveAppearance(
+                    normalizeAppearance(
+                      {
+                        ...appearance,
+                        preset: "custom",
+                        accent: color,
+                        bubbleColor: appearance.syncBubbleColor ? color : appearance.bubbleColor,
+                      },
+                      appearance,
+                    ),
+                  );
+                }}
+              />
+            </label>
+          </div>
+          <div className="toggle-row">
+            <span>{copy.syncBubbleColor}</span>
+            <Switch
+              size="sub"
+              checked={appearance.syncBubbleColor}
+              onChange={(syncBubbleColor) =>
+                saveAppearance(
+                  normalizeAppearance(
+                    {
+                      ...appearance,
+                      preset: "custom",
+                      syncBubbleColor,
+                      bubbleColor: syncBubbleColor ? appearance.accent : appearance.bubbleColor,
+                    },
+                    appearance,
+                  ),
+                )
+              }
+            />
+          </div>
+          {!appearance.syncBubbleColor && (
+            <div className="swatch-row bubble-swatches">
+              {APPEARANCE_SWATCHES.map((color) => (
+                <button
+                  key={`bubble-${color}`}
+                  className={`swatch ${appearance.bubbleColor === color ? "on" : ""}`}
+                  style={{ background: color }}
+                  aria-label={color}
+                  onClick={() =>
+                    saveAppearance(normalizeAppearance({ ...appearance, preset: "custom", bubbleColor: color }, appearance))
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h3>{copy.musicSource}</h3>
+          <div className="source-seg">
+            {([
+              ["auto", copy.autoDetect],
+              ["demo", copy.demo],
+              ["now-playing", copy.nowPlayingService],
+              ["smtc", copy.smtc],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                className={draft.musicSource === id ? "on" : ""}
+                onClick={() => void onCommit({ musicSource: id })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="helper">{localizeStatus(state.musicStatus.detail, draft.language)}</p>
+          {nowPlayingDown && (
+            <p className="helper">
+              {copy.nowPlayingMissing}{" "}
+              <a href={NOW_PLAYING_RELEASES} target="_blank" rel="noreferrer">{copy.nowPlayingDownload}</a>
+            </p>
+          )}
+          {(draft.musicSource === "now-playing" || draft.musicSource === "auto") && (
+            <label>
+              {copy.nowPlayingPort}
+              <input
+                value={draft.connections.nowPlayingUrl}
+                onChange={(event) => saveNowPlayingUrl(event.target.value)}
+              />
+            </label>
+          )}
+        </section>
+
+        <section>
+          <h3>{copy.ratingRules}</h3>
+          <Stepper
+            label={copy.ratingDurationShort}
+            value={draft.rating.ratingDurationSec}
+            unit={copy.secondsUnit}
+            min={5}
+            max={600}
+            onChange={(ratingDurationSec) => setRating({ ratingDurationSec })}
+          />
+          <Stepper
+            label={copy.settlementStay}
+            value={draft.rating.settlementDurationSec ?? 30}
+            unit={copy.secondsUnit}
+            min={5}
+            max={60}
+            onChange={(settlementDurationSec) => setRating({ settlementDurationSec, finalDisplaySec: settlementDurationSec })}
+          />
+          <Stepper
+            label={copy.minPlayTrigger}
+            value={draft.rating.minPlayDurationSec}
+            unit={copy.secondsUnit}
+            min={0}
+            max={600}
+            onChange={(minPlayDurationSec) => setRating({ minPlayDurationSec })}
+          />
+        </section>
+
+        <section>
+          <h3>{copy.boardDetails}</h3>
+          <Stepper
+            label={copy.boardCount}
+            value={draft.overlay.leaderboardMaxItems ?? 5}
+            min={1}
+            max={10}
+            onChange={(leaderboardMaxItems) => void onCommit({ overlay: { ...draft.overlay, leaderboardMaxItems } })}
+          />
+          <Stepper
+            label={copy.autoExpandSec}
+            value={draft.overlay.leaderboardPeekSec ?? 5}
+            unit={copy.secondsUnit}
+            min={2}
+            max={15}
+            onChange={(leaderboardPeekSec) => void onCommit({ overlay: { ...draft.overlay, leaderboardPeekSec } })}
+          />
+          <BoardQuickActions copy={copy} language={draft.language} entries={state.leaderboard} />
+        </section>
+
+        <p className="drawer-foot">{copy.settingsLive}</p>
+      </aside>
+    </div>
+  );
+}
+
+function BoardQuickActions({
+  copy,
+  language,
+  entries,
+}: {
+  copy: Copy;
+  language: AppSettings["language"];
+  entries: LiveState["leaderboard"];
+}) {
+  const [copied, setCopied] = useState(false);
+  const [cleared, setCleared] = useState(false);
+
+  const copyRanking = async () => {
+    await navigator.clipboard.writeText(formatSessionRanking(entries, language));
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  const clearRanking = async () => {
+    await post("/api/leaderboard/clear");
+    setCleared(true);
+    window.setTimeout(() => setCleared(false), 1800);
+  };
+
+  return (
+    <div className="board-actions">
+      <button className="subtle-pill" onClick={() => void copyRanking()}>
+        {copied ? copy.sessionRankingCopied : copy.copySessionRanking}
+      </button>
+      <button className="subtle-pill" onClick={() => void clearRanking()}>
+        {cleared ? copy.sessionRankingCleared : copy.clearSessionRanking}
+      </button>
+    </div>
+  );
+}
+
+function Stepper({
+  label,
+  value,
+  unit,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  unit?: string;
+  min: number;
+  max: number;
+  onChange: (next: number) => void;
+}) {
+  const clamp = (next: number) => Math.min(max, Math.max(min, next));
+  return (
+    <div className="stepper">
+      <span>{label}</span>
+      <div>
+        <button onClick={() => onChange(clamp(value - 1))}>−</button>
+        <b>{value}{unit ?? ""}</b>
+        <button onClick={() => onChange(clamp(value + 1))}>+</button>
+      </div>
+    </div>
+  );
+}

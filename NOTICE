@@ -1,0 +1,17 @@
+SongRate
+Copyright (c) 2026 果冻殿下 (badsong520)
+Licensed under the MIT License. See LICENSE.
+
+This project can optionally load third-party chat connectors at runtime:
+
+- tiktok-live-connector (https://github.com/zerodytrash/TikTok-Live-Connector)
+  License: AGPL-3.0-only
+  Used only when the TikTok adapter is enabled. SongRate itself remains MIT.
+  If you distribute a build that bundles this library, review AGPL obligations
+  or keep TikTok support behind the documented ingest bridge instead.
+
+Compatible external tools (not bundled):
+
+- Widdit/now-playing-service — MIT
+- saermart/DouyinLiveWebFetcher
+- jwwsjlm/douyinLive — MIT

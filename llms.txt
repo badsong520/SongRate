@@ -1,0 +1,37 @@
+# SongRate
+
+> Local live song-rating overlay for streamers. Dashboard and API: http://127.0.0.1:8787
+
+SongRate watches the current track, opens a rating window when the song changes, reads 1–10 scores from chat, and serves a transparent OBS overlay.
+
+## Setup docs
+
+- [AI_SETUP.md](AI_SETUP.md): exact endpoints, JSON config, and the safe setup sequence for an AI assistant
+- [README.md](README.md): 简体中文说明，含 Demo 测试版提示
+- [README.en.md](README.en.md): English user guide, including the Demo preview notice
+- [README.zh-CN.md](README.zh-CN.md): 简体中文说明，内容与默认 README 相同
+
+## Local endpoints
+
+- GET `/api/health`
+- GET/PUT `/api/config` and `/api/settings`
+- GET `/api/state` (secrets redacted)
+- POST `/api/chat/connect`, `/api/chat/disconnect`, `/api/chat/ingest`
+- POST `/api/rating/trigger`, `/api/sim/vote`, `/api/sim/viewers`, `/api/sim/track`
+- POST `/api/leaderboard/clear` (alias `/api/leaderboard/reset`) clears the session ranking and broadcasts the empty board
+- WS `/ws/live`, `/ws/ingest`
+- GET `/dashboard`, `/overlay`
+
+Now Playing: `http://127.0.0.1:9863/api/query`  
+douyinLive: `http://127.0.0.1:1088`
+
+## Config
+
+Music source: `auto` | `demo` | `now-playing` | `smtc`  
+Platforms: Bilibili, Douyin, Twitch, TikTok  
+Overlay toggles: now playing, rating card, leaderboard, cover, title, lyrics, density curve  
+Appearance: presets `glacier` / `deepspace` / `sakura`, per-module scales, card/bubble opacity, accent color  
+Module positions: `xPct` / `yPct` in `[0, 100]`  
+Default timings: rating 60s, settlement 30s, min play 15s
+
+Never echo `SESSDATA` or API keys. After setup, give the user `http://127.0.0.1:8787/overlay`.

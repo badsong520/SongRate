@@ -1,0 +1,82 @@
+{
+  "name": "songrate",
+  "version": "0.1.0-demo",
+  "description": "Open-source live song rating overlay and local control app for streamers.",
+  "license": "MIT",
+  "type": "module",
+  "private": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server/index.ts",
+    "dev:web": "vite",
+    "build": "vite build && tsc -p tsconfig.server.json",
+    "start": "node dist/server/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "build:win": "npm run build && node scripts/build-win.mjs",
+    "pack:dir": "npm run build && electron-builder --dir",
+    "pack": "npm run build && electron-builder",
+    "electron": "npm run build && electron ."
+  },
+  "main": "electron/main.cjs",
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.5",
+    "@fontsource/inter": "^5.2.5",
+    "express": "^4.21.2",
+    "ws": "^8.18.3"
+  },
+  "optionalDependencies": {
+    "tiktok-live-connector": "^2.6.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@types/ws": "^8.5.13",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.3.1",
+    "electron-builder": "^25.1.8",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6",
+    "vitest": "^2.1.8"
+  },
+  "build": {
+    "appId": "app.songrate.overlay",
+    "productName": "SongRate",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "category": "AudioVideo"
+    }
+  }
+}

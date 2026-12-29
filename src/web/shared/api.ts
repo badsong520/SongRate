@@ -1,0 +1,71 @@
+import type { AppSettings, LiveState } from "../../shared/types";
+
+export async function fetchState(): Promise<LiveState> {
+  const response = await fetch("/api/state");
+  return response.json();
+}
+
+export async function fetchSettings(): Promise<AppSettings> {
+  const response = await fetch("/api/settings");
+  return response.json();
+}
+
+export async function saveSettings(patch: Partial<AppSettings> | Record<string, unknown>): Promise<AppSettings> {
+  const response = await fetch("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  return response.json();
+}
+
+export async function post(path: string, body?: unknown): Promise<unknown> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+  });
+  return response.json();
+}
+
+export function connectLive(onState: (state: LiveState) => void): () => void {
+  let closed = false;
+  let socket: WebSocket | null = null;
+  let retry: number | null = null;
+
+  const open = () => {
+    if (closed) return;
+    const protocol = location.protocol === "https:" ? "wss" : "ws";
+    socket = new WebSocket(`${protocol}://${location.host}/ws/live`);
+    socket.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(String(event.data)) as { type?: string; state?: LiveState };
+        if (payload.state) onState(payload.state);
+      } catch {
+        // ignore
+      }
+    };
+    socket.onclose = () => {
+      if (!closed) retry = window.setTimeout(open, 1200);
+    };
+  };
+
+  open();
+  return () => {
+    closed = true;
+    if (retry) window.clearTimeout(retry);
+    socket?.close();
+  };
+}
+
+export function formatScore(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "—";
+  return value.toFixed(1);
+}
+
+export function formatClock(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
