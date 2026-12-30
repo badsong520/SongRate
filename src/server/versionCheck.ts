@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+declare const __SONGRATE_BUILD_VERSION__: string | undefined;
+
 export const RELEASES_API = "https://api.github.com/repos/badsong520/SongRate/releases?per_page=30";
 export const RELEASES_PAGE = "https://github.com/badsong520/SongRate/releases";
 export const VERSION_CHECK_TIMEOUT_MS = 3500;
@@ -49,11 +51,27 @@ export function normalizeVersion(value: string): string {
   return value.trim().replace(/^v/i, "");
 }
 
-/** Pick the highest non-draft release (pre-releases included, since SongRate ships demo pre-releases). */
+function releaseSupportsEdition(item: unknown, edition: "standard" | "minimal"): boolean {
+  if (!item || typeof item !== "object") return false;
+  const release = item as { tag_name?: unknown; draft?: unknown; assets?: unknown };
+  if (release.draft === true || typeof release.tag_name !== "string") return false;
+  const taggedMinimal = /(?:^|[-.+_])minimal(?:$|[-.+_])/i.test(release.tag_name);
+  const assets = Array.isArray(release.assets)
+    ? release.assets.map((asset) => asset && typeof asset === "object" ? (asset as { name?: unknown }).name : undefined)
+    : [];
+  const hasStandard = assets.includes("SongRate-win-x64.zip");
+  const hasMinimal = assets.includes("SongRate-Minimal-win-x64.zip");
+  if (edition === "minimal") return taggedMinimal || hasMinimal;
+  if (hasStandard) return true;
+  return !taggedMinimal && !hasMinimal;
+}
+
+/** Pick the highest non-draft release available for the Standard Edition. */
 export function pickLatestRelease(releases: unknown): { version: string; url: string } | null {
   if (!Array.isArray(releases)) return null;
+  const compatible = releases.filter((item) => releaseSupportsEdition(item, "standard"));
   let best: { version: string; url: string } | null = null;
-  for (const item of releases) {
+  for (const item of compatible) {
     if (!item || typeof item !== "object") continue;
     const release = item as { tag_name?: unknown; draft?: unknown; html_url?: unknown };
     if (release.draft === true || typeof release.tag_name !== "string") continue;
@@ -86,7 +104,10 @@ export function readLocalVersion(): string {
       // Try the next candidate.
     }
   }
-  return "0.3.0-demo";
+  if (typeof __SONGRATE_BUILD_VERSION__ === "string" && parseVersion(__SONGRATE_BUILD_VERSION__)) {
+    return __SONGRATE_BUILD_VERSION__;
+  }
+  return "1.0.0";
 }
 
 export type FetchLike = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{

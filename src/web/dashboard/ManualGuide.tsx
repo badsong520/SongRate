@@ -498,8 +498,8 @@ export function ManualGuide({
                   <h4>{L("SongRate Companion 轻量浏览器扩展", "SongRate Companion browser extension")}</h4>
                   <p>
                     {L(
-                      "连接抖音或 TikTok 直播间弹幕、以及网页音乐播放器时，推荐使用 SongRate Companion 扩展：在 Chrome 或 Edge 中加载软件文件夹里的 extension 文件夹，用已登录的浏览器打开直播间或音乐网页，扩展会把弹幕和歌曲信息直接推送到本机 SongRate，无需安装弹幕桥接或油猴脚本。手机复制的 v.douyin.com、vm.tiktok.com 短链无法直接识别，请先在浏览器打开直播间再复制完整链接。",
-                      "To connect Douyin or TikTok live chat, or a web music player, the SongRate Companion extension is the recommended one-step option: load the extension folder from the software folder in Chrome or Edge, open the live room or music page in your signed-in browser, and the extension forwards chat and song info straight to the local SongRate. Mobile share short links such as v.douyin.com or vm.tiktok.com cannot be resolved directly; open the live room in the browser first and copy the full link.",
+                      "连接 B 站、抖音或 TikTok 直播间弹幕、以及网页音乐播放器时，推荐使用 SongRate Companion 扩展（v0.3.0）：在 Chrome 或 Edge 中加载软件文件夹里的 extension 文件夹，用已登录的浏览器打开直播间或音乐网页，扩展会把弹幕和歌曲信息直接推送到本机 SongRate（B 站可读取真实 UID 且不读取 Cookie），无需安装弹幕桥接或油猴脚本。手机复制的 v.douyin.com、vm.tiktok.com 短链无法直接识别，请先在浏览器打开直播间再复制完整链接。",
+                      "To connect Bilibili, Douyin, or TikTok live chat, or a web music player, the SongRate Companion extension (v0.3.0) is the recommended one-step option: load the extension folder from the software folder in Chrome or Edge, open the live room or music page in your signed-in browser, and the extension forwards chat and song info straight to the local SongRate (reads real Bilibili UIDs without accessing cookies), with no chat bridge or userscript required. Mobile share short links such as v.douyin.com or vm.tiktok.com cannot be resolved directly; open the live room in the browser first and copy the full link.",
                     )}
                   </p>
                 </div>

@@ -12,6 +12,7 @@ import { AdapterSessionGuard } from "./chat/adapterGuard.js";
 import { BilibiliChatAdapter } from "./chat/bilibili.js";
 import { DouyinBridgeAdapter, buildDouyinWsUrl } from "./chat/douyin.js";
 import { normalizeChatPayload } from "./chat/normalize.js";
+import { ChatDeduplicator } from "./chat/dedupe.js";
 import { RecentChatFeed } from "./chat/recentFeed.js";
 import { TikTokChatAdapter } from "./chat/tiktok.js";
 import type { ChatAdapter } from "./chat/types.js";
@@ -203,8 +204,32 @@ export async function createSongRateApp(options?: {
     });
   };
 
+  const chatDeduplicator = new ChatDeduplicator();
+
   const ingest = (event: ChatEvent) => {
-    const log = engine.ingestChat(event, Date.now());
+    const now = Date.now();
+    const decision = chatDeduplicator.check(event, now);
+    if (decision.drop) {
+      // Same danmaku already arrived through the other source (direct connection vs. extension).
+      const log: ScoreLogItem = {
+        id: `${now}-${Math.random().toString(36).slice(2, 8)}`,
+        timestamp: event.timestamp || now,
+        platform: event.platform,
+        username: event.username || event.userId || "viewer",
+        message: event.message,
+        score: null,
+        accepted: false,
+        reason: decision.reason,
+      };
+      recordChat(event, log);
+      runtimeLog.log("chat.duplicate", { platform: event.platform, reason: decision.reason });
+      broadcast();
+      return log;
+    }
+    if (decision.migrateFromUserId) {
+      engine.migrateVote(event.platform, decision.migrateFromUserId, event.userId);
+    }
+    const log = engine.ingestChat(event, now);
     recordChat(event, log);
     if (event.platform !== "bilibili") {
       runtimeLog.log("chat.message", {
@@ -641,15 +666,18 @@ export async function createSongRateApp(options?: {
   const webDir = webDirCandidates.find((dir) => existsSync(join(dir, "index.html")) || existsSync(join(dir, "overlay.html")));
 
   if (webDir && existsSync(join(webDir, "index.html"))) {
-    app.use(express.static(webDir));
+    app.use(express.static(webDir, { index: false }));
     app.get(["/", "/dashboard"], (_req, res) => {
-      res.sendFile(join(webDir, "index.html"));
+      res.setHeader("Cache-Control", "no-store");
+      res.sendFile(join(webDir, "index.html"), { cacheControl: false });
     });
     app.get("/overlay", (_req, res) => {
-      res.sendFile(join(webDir, "overlay.html"));
+      res.setHeader("Cache-Control", "no-store");
+      res.sendFile(join(webDir, "overlay.html"), { cacheControl: false });
     });
   } else {
     app.get(["/", "/dashboard", "/overlay"], (_req, res) => {
+      res.setHeader("Cache-Control", "no-store");
       res
         .status(503)
         .type("text")
@@ -675,11 +703,13 @@ export async function createSongRateApp(options?: {
   });
 
   liveWss.on("connection", (socket: WebSocket) => {
+    socket.on("error", () => {});
     hub.add(socket);
     socket.send(JSON.stringify({ type: "state", state: currentState() }));
   });
 
   ingestWss.on("connection", (socket: WebSocket) => {
+    socket.on("error", () => {});
     socket.on("message", (data) => {
       const event = normalizeChatPayload(String(data), "ingest");
       if (event) ingest(event);
@@ -920,6 +950,15 @@ if (isDirectRun || process.env.SONGRATE_AUTOSTART === "1") {
     console.log(`SongRate running at http://127.0.0.1:${app.port}`);
     console.log(`Dashboard  ${dashboard}`);
     console.log(`Overlay    http://127.0.0.1:${app.port}/overlay`);
+    let shuttingDown = false;
+    const shutdown = (signal: string) => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      console.log(`Received ${signal}, shutting down SongRate...`);
+      void app.close().finally(() => process.exit(0));
+    };
+    process.once("SIGINT", () => shutdown("SIGINT"));
+    process.once("SIGTERM", () => shutdown("SIGTERM"));
     openDashboard(dashboard);
   } catch (error) {
     await handleStartupError(error);

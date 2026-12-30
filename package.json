@@ -1,6 +1,6 @@
 {
   "name": "songrate",
-  "version": "0.3.0-demo",
+  "version": "1.0.0",
   "description": "Open-source live song rating overlay and local control app for streamers.",
   "license": "MIT",
   "type": "module",

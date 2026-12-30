@@ -395,6 +395,9 @@ export function OverlayApp() {
     const fresh = state.scoreLog.filter((item) => item.accepted && item.score !== null && !seenVotes.current.has(item.id));
     if (fresh.length === 0) return;
     for (const item of fresh) seenVotes.current.add(item.id);
+    if (seenVotes.current.size > 1000) {
+      seenVotes.current = new Set(state.scoreLog.map((item) => item.id));
+    }
     chipQueue.current.push(...fresh.map((item) => ({ id: item.id, score: item.score! })));
     if (chipQueue.current.length > 8) chipQueue.current.splice(0, chipQueue.current.length - 8);
     if (spawnTimer.current === null) releaseChip();

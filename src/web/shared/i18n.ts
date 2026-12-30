@@ -107,6 +107,8 @@ const dict = {
     reasonInvalidStep: "步进不符",
     reasonNoRating: "当前没有评分窗口",
     reasonDuplicate: "已保留首次评分",
+   reasonCooldown: "切歌冷却中，暂不计入",
+   reasonCrossSourceDuplicate: "重复弹幕（另一来源已收到）",
     connectLive: "连接直播间",
     copyObs: "复制 OBS 链接",
     copiedCheck: "✓ 已复制",
@@ -343,6 +345,8 @@ const dict = {
     reasonInvalidStep: "Invalid step",
     reasonNoRating: "No rating window",
     reasonDuplicate: "First score kept",
+   reasonCooldown: "Ignored during track-switch cooldown",
+   reasonCrossSourceDuplicate: "Duplicate from another source",
     connectLive: "Connect live room",
     copyObs: "Copy OBS link",
     copiedCheck: "✓ Copied",
@@ -539,6 +543,8 @@ const REASON_KEYS: Record<string, keyof Copy> = {
   "invalid-step": "reasonInvalidStep",
   "no-active-rating": "reasonNoRating",
   "duplicate-first-kept": "reasonDuplicate",
+  cooldown: "reasonCooldown",
+  "duplicate-cross-source": "reasonCrossSourceDuplicate",
 };
 
 export function localizeReason(reason: string, copy: Copy): string {

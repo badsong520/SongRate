@@ -173,6 +173,7 @@ By default `demoMode` in `GET /api/state` is `false`. The preview shows only rea
 ## Authors / Credits (作者与致谢)
 
 1. **果冻殿下** (`@badsong520`)
-2. **Grok Bot**
-3. **编程助手（Grok Build）**
-4. **视觉设计**
+2. **歪比**（测试者 / Tester）
+3. **Grok Bot**
+4. **编程助手（Grok Build）**
+5. **视觉设计**

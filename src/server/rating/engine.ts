@@ -31,6 +31,8 @@ interface ObservedTrack {
   playing: boolean;
   positionMs?: number;
   positionAt?: number;
+  /** Last reported state was "paused" (used to tell a pause dropout from a real stop). */
+  paused?: boolean;
   /** A live round was already opened for this playback; do not reopen automatically. */
   liveHandled?: boolean;
 }
@@ -45,6 +47,8 @@ interface RatingSession {
   live?: boolean;
   /** Bound sessions last until the observed track changes or stops. */
   playbackBound?: boolean;
+  /** Manual "start rating" rounds skip the track-switch cooldown. */
+  manual?: boolean;
 }
 
 interface QueuedRating {
@@ -148,6 +152,12 @@ export class RatingEngine {
     const current = this.observed?.track ?? null;
 
     if (!incoming) {
+      if (this.observed && this.isPausedDropout(snapshot)) {
+        // Player vanished while paused: keep the track (and any rating) until it resumes or another song starts.
+        this.observed.playing = false;
+        this.observed.paused = true;
+        return;
+      }
       if (this.observed) {
         this.finishObservedTrack(now, "stopped");
       }
@@ -164,6 +174,8 @@ export class RatingEngine {
         playedMs: 0,
         lastTickAt: now,
         playing: snapshot.state === "playing",
+        positionMs: snapshot.positionMs,
+        paused: snapshot.state === "paused",
       };
       this.lastTrack = incoming;
       return;
@@ -171,7 +183,45 @@ export class RatingEngine {
 
     this.observed.track = incoming;
     this.observed.playing = snapshot.state === "playing";
+    this.observed.positionMs = snapshot.positionMs;
+    this.observed.paused = snapshot.state === "paused";
     this.lastTrack = incoming;
+  }
+
+  /**
+   * A paused song whose player briefly reports nothing (or "stopped") is still the same song:
+   * pausing must never settle or reset its rating. Only a pause at the very end of the track
+   * (within 3s of its duration) followed by the track disappearing counts as the song ending.
+   */
+  private isPausedDropout(snapshot: PlaybackSnapshot): boolean {
+    const observed = this.observed;
+    if (!observed || !observed.paused) return false;
+    if (snapshot.track && !sameTrack(observed.track, snapshot.track)) return false;
+    const duration = positiveMs(observed.track.durationMs);
+    const position = positiveMs(observed.positionMs ?? 0);
+    if (duration > 0 && position >= duration - 3000) return false;
+    return true;
+  }
+
+  /** Move a vote recorded under one user id to another (anonymous -> real UID duplicate migration). */
+  migrateVote(platform: string, fromUserId: string, toUserId: string): boolean {
+    if (!this.session || !fromUserId || !toUserId || fromUserId === toUserId) return false;
+    const fromKey = voteKey({ platform, userId: fromUserId, username: "", message: "", timestamp: 0 });
+    const toKey = voteKey({ platform, userId: toUserId, username: "", message: "", timestamp: 0 });
+    if (fromKey === toKey) return false;
+    const vote = this.session.votes.get(fromKey);
+    if (!vote) return false;
+    this.session.votes.delete(fromKey);
+    if (!this.session.votes.has(toKey)) {
+      this.session.votes.set(toKey, { ...vote, userId: toUserId });
+    }
+    return true;
+  }
+
+  private switchCooldownMs(): number {
+    const raw = (this.settings as { switchCooldownSec?: number }).switchCooldownSec;
+    const sec = typeof raw === "number" && Number.isFinite(raw) ? raw : 5;
+    return Math.min(15, Math.max(0, sec)) * 1000;
   }
 
   ingestChat(event: ChatEvent, now: number): ScoreLogItem {
@@ -198,6 +248,16 @@ export class RatingEngine {
       log.reason = "no-active-rating";
       this.pushLog(log);
       return log;
+    }
+
+    // Track-switch anti-bleed: ignore votes right after a new song automatically started.
+    if (this.session.live && this.session.playbackBound && !this.session.manual) {
+      const cooldownMs = this.switchCooldownMs();
+      if (cooldownMs > 0 && now - this.session.startedAt < cooldownMs) {
+        log.reason = "cooldown";
+        this.pushLog(log);
+        return log;
+      }
     }
 
     const key = voteKey(event);
@@ -354,7 +414,11 @@ export class RatingEngine {
 
     this.activateLiveMode(now);
 
-    if (ended) {
+    if (ended && this.observed && this.isPausedDropout(snapshot)) {
+      // Paused song vanished from the player: keep it and its votes until it resumes or a different song starts.
+      this.observed.playing = false;
+      this.observed.paused = true;
+    } else if (ended) {
       if (this.observed) this.endLiveObserved(now);
     } else if (!this.observed || !sameTrack(this.observed.track, incoming)) {
       if (this.observed) {
@@ -372,11 +436,13 @@ export class RatingEngine {
         positionMs: snapshot.positionMs,
         positionAt: now,
         liveHandled: false,
+        paused: snapshot.state === "paused",
       };
       this.lastTrack = incoming;
     } else {
       this.observed.track = incoming;
       this.observed.playing = snapshot.state === "playing";
+      this.observed.paused = snapshot.state === "paused";
       this.observed.positionMs = snapshot.positionMs;
       this.observed.positionAt = now;
       this.lastTrack = incoming;
@@ -425,7 +491,8 @@ export class RatingEngine {
     this.observed = null;
     if (this.session) {
       const qualified = observed.playedMs >= this.settings.minPlayDurationSec * 1000;
-      this.closeLiveSession(now, qualified);
+      // A song that received votes is settled with exactly those votes when it ends or is switched away.
+      this.closeLiveSession(now, qualified || this.session.votes.size > 0);
     }
   }
 
@@ -482,8 +549,9 @@ export class RatingEngine {
     session.durationMs = session.endsAt - session.startedAt;
   }
 
-  private startLiveSession(track: TrackInfo, now: number): void {
+  private startLiveSession(track: TrackInfo, now: number, manual = false): void {
     this.startSession(track, now);
+    if (this.session && manual) this.session.manual = true;
     const session = this.session as RatingSession | null;
     if (!session) return;
     session.live = true;
@@ -510,10 +578,12 @@ export class RatingEngine {
       return { ok: false, reason: "no-track" };
     }
     if (this.session && sameTrack(this.session.track, target)) {
+      // Explicit manual start: lift the track-switch cooldown for this round.
+      this.session.manual = true;
       return { ok: false, reason: "already-active", sessionId: this.session.sessionId };
     }
     if (this.session) this.closeLiveSession(now, true);
-    this.startLiveSession(target, now);
+    this.startLiveSession(target, now, true);
     const session = this.session as RatingSession | null;
     return { ok: true, reason: "started", sessionId: session?.sessionId ?? null };
   }

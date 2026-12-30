@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { normalizeAppearance } from "../shared/appearance.js";
 import { isDistributionMode, resolveDistributionMode } from "../shared/distribution.js";
@@ -117,6 +117,10 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
     next.rating.scoreTriggerMode,
     normalizeScoreTriggerMode(base.rating.scoreTriggerMode),
   );
+  next.rating.switchCooldownSec = normalizeSwitchCooldownSec(
+    next.rating.switchCooldownSec,
+    normalizeSwitchCooldownSec(base.rating.switchCooldownSec),
+  );
   return next;
 }
 
@@ -230,9 +234,29 @@ export class SettingsStore {
   }
 
   private save(): void {
-    mkdirSync(dirname(this.filePath), { recursive: true });
-    const tmpPath = `${this.filePath}.tmp`;
-    writeFileSync(tmpPath, JSON.stringify(this.settings, null, 2));
-    renameSync(tmpPath, this.filePath);
+    const tmpPath = `${this.filePath}.${process.pid}.tmp`;
+    try {
+      mkdirSync(dirname(this.filePath), { recursive: true });
+      writeFileSync(tmpPath, JSON.stringify(this.settings, null, 2));
+      renameSync(tmpPath, this.filePath);
+    } catch (error) {
+      try {
+        unlinkSync(tmpPath);
+      } catch {
+        // ignore temp cleanup error
+      }
+      console.warn(
+        `[SongRate] Failed to save settings to ${this.filePath}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
+}
+
+/** Integer seconds 0..15; missing/invalid values keep the fallback (default 5). */
+export function normalizeSwitchCooldownSec(value: unknown, fallback = 5): number {
+  const safeFallback = Number.isFinite(fallback) ? Math.min(15, Math.max(0, Math.round(fallback))) : 5;
+  if (value === undefined || value === null || value === "") return safeFallback;
+  const num = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+  if (!Number.isFinite(num)) return safeFallback;
+  return Math.min(15, Math.max(0, Math.round(num)));
 }

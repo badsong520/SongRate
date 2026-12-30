@@ -39,19 +39,13 @@ function validate(score: number, settings: RatingSettings): ParsedScore {
   return { ok: true, score: Number(rounded.toFixed(2)), reason: "ok" };
 }
 
-const STRICT_RE =
-  /^\s*(?:打分|评分|score)?\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(?:分|\/\s*10|points?)?\s*$/i;
-
-const LOOSE_RE =
-  /(?:^|[^\d.])(\d+(?:\.\d+)?)(?:\s*(?:分|\/\s*10))?(?:$|[^\d.])/;
-
 /**
  * Prefix / explicit-trigger mode: only scores with an explicit marker count.
  * Accepted: "#8", "#8.5", "＃8", "8分", "8.5分", "评分8", "评分:8", "打分8.5", "score 8", "score: 8.5".
  * A bare number such as "6" or "1" (casual chat) is rejected.
  */
 const PREFIX_RE =
-  /^\s*(?:[#＃]\s*(\d+(?:\.\d+)?)\s*分?|(?:打分|评分)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*分?|score\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(?:分|points?)?|(\d+(?:\.\d+)?)\s*分)\s*$/i;
+  /^\s*(?:[#＃]\s*(\d+(?:\.\d+)?)\s*分?|(?:打分|评分)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*分?|score\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(?:分|\/\s*10|points?)?|(\d+(?:\.\d+)?)\s*(?:分|\/\s*10))\s*$/i;
 
 export function parsePrefixedScore(text: string, settings: RatingSettings): ParsedScore {
   const match = text.match(PREFIX_RE);
@@ -59,6 +53,9 @@ export function parsePrefixedScore(text: string, settings: RatingSettings): Pars
   if (!value) return { ok: false, score: null, reason: "not-a-score" };
   return validate(Number(value), settings);
 }
+
+/** Default mode: the whole trimmed message must be a bare number ("8", "10", "8.5", fullwidth "８"). */
+const STANDALONE_RE = /^\d+(?:\.\d+)?$/;
 
 export function parseScore(message: string, settings: RatingSettings): ParsedScore {
   const text = normalizeScoreText(message);
@@ -70,26 +67,13 @@ export function parseScore(message: string, settings: RatingSettings): ParsedSco
     return parsePrefixedScore(text, settings);
   }
 
-  const strict = text.match(STRICT_RE);
-  if (strict?.[1]) {
-    return validate(Number(strict[1]), settings);
-  }
-
-  if (!settings.allowLooseParse) {
+  // Strict standalone rule: digits buried inside a chat sentence ("两票7.5了呀",
+  // "已经8点了", "我觉得9分吧") are never extracted. Marked forms (#8, 8分, 评分8)
+  // only count in prefix mode.
+  if (!STANDALONE_RE.test(text)) {
     return { ok: false, score: null, reason: "not-a-score" };
   }
-
-  // Loose mode still requires the message to be short so normal chat is ignored.
-  if (text.length > 16) {
-    return { ok: false, score: null, reason: "not-a-score" };
-  }
-
-  const loose = ` ${text} `.match(LOOSE_RE);
-  if (loose?.[1]) {
-    return validate(Number(loose[1]), settings);
-  }
-
-  return { ok: false, score: null, reason: "not-a-score" };
+  return validate(Number(text), settings);
 }
 
 export function buildDistribution(

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag for a manual Demo build
+        description: Release tag for a manual build
         required: false
-        default: v0.1.0-demo
+        default: v1.0.0
 
 permissions:
   contents: write
@@ -38,33 +38,81 @@ jobs:
       - run: npm run build
       - run: node scripts/build-win.mjs
 
-      - name: Publish Demo preview release
+      - name: Write SHA-256 checksums
+        run: |
+          cd release
+          sha256sum SongRate-win-x64.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Determine release metadata
+        id: meta
+        env:
+          RAW_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v1.0.0' }}
+        run: |
+          echo "tag=${RAW_TAG}" >> "$GITHUB_OUTPUT"
+          if echo "${RAW_TAG}" | grep -Eqi -- '-(demo|alpha|beta|rc)([.-]|$)'; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "name=SongRate ${RAW_TAG} Preview" >> "$GITHUB_OUTPUT"
+            {
+              echo "## SongRate ${RAW_TAG}（测试预览版 / Preview）"
+              cat <<'EOF'
+
+当前为预发布版本，用于测试和收集社区反馈。
+This is a pre-release build for testing and community feedback.
+
+### 下载与校验 / Download & Verify
+1. 下载 `SongRate-win-x64.zip` 并解压到任意本地目录（勿在压缩包内直接运行）。
+2. 可选：使用 `Get-FileHash SongRate-win-x64.zip -Algorithm SHA256` 与 `SHA256SUMS.txt` 核对。
+3. 双击 `Start-SongRate.bat`（或 `SongRate.exe`）启动，浏览器打开 `http://127.0.0.1:8787/dashboard`。
+
+### 作者 / Credits
+1. **果冻殿下** (`@badsong520`)
+2. **歪比**（测试者 / Tester）
+3. **Grok Bot**
+4. **编程助手（Grok Build）**
+5. **视觉设计**
+
+仓库 / Repository: https://github.com/badsong520/SongRate
+EOF
+            } > release/RELEASE_BODY.md
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "name=SongRate ${RAW_TAG}" >> "$GITHUB_OUTPUT"
+            {
+              echo "## SongRate ${RAW_TAG}"
+              cat <<'EOF'
+
+### 下载与启动 / Download & Quick Start
+1. 下载 `SongRate-win-x64.zip` 并右键「全部解压缩」到本地文件夹（勿在压缩包内直接运行）。
+2. 双击 `Start-SongRate.bat`（或 `SongRate.exe`）启动，浏览器将自动打开控制台（`http://127.0.0.1:8787/dashboard`）。
+3. 在 OBS 中添加浏览器源：`http://127.0.0.1:8787/overlay`（`1920×1080`）。
+
+Download `SongRate-win-x64.zip`, extract it to a local folder, and run `Start-SongRate.bat` (or `SongRate.exe`).
+
+### 校验与安全提示 / Checksum & SmartScreen
+- 校验文件：`Get-FileHash .\SongRate-win-x64.zip -Algorithm SHA256`，与附件 `SHA256SUMS.txt` 对比。
+- Windows 程序未做商业代码签名，若 SmartScreen 提示「Windows 已保护你的电脑」，确认来自本仓库 Releases 后点「更多信息」→「仍要运行」。
+
+### 作者 / Credits
+1. **果冻殿下** (`@badsong520`)
+2. **歪比**（测试者 / Tester）
+3. **Grok Bot**
+4. **编程助手（Grok Build）**
+5. **视觉设计**
+
+仓库 / Repository: https://github.com/badsong520/SongRate
+EOF
+            } > release/RELEASE_BODY.md
+          fi
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v0.1.0-demo' }}
-          name: SongRate ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'v0.1.0-demo' }} Demo 测试版
-          prerelease: true
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.name }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
           fail_on_unmatched_files: true
-          files: release/SongRate-win-x64.zip
-          body: |
-            ## SongRate Demo 测试版 / Demo Preview
-
-            当前为 **Demo 测试版**，用于测试和收集社区反馈。请勿把它当作已经完成 Windows 11 直播验证的正式版。
-
-            This is an **early Demo preview** for testing and community feedback. It is not a fully verified Windows 11 live-streaming release.
-
-            ### 已验证 / Verified
-            - 自动化测试 / Automated tests
-            - 深色工作室控制台 v2 / Dark studio dashboard v2
-            - Liquid Glass OBS 叠加层 / Liquid Glass OBS overlay
-            - 只读协议检查 / Read-only protocol checks
-
-            ### 仍待验证 / Still awaiting verification
-            - Windows 11 双击 `.exe` 与 SmartScreen / Windows 11 `.exe` double-click and SmartScreen
-            - 真实 Windows QQ 音乐 / 网易云 / Spotify 采集（Now Playing / SMTC） / Real Windows QQ Music / NetEase / Spotify capture via Now Playing / SMTC
-            - 长时间 OBS 稳定性 / Long-session OBS stability
-
-            下载 `SongRate-win-x64.zip`，解压后运行 `Start-SongRate.bat`。
-            Download `SongRate-win-x64.zip`, unzip it, and run `Start-SongRate.bat`.
-
-            仓库 / Repository: https://github.com/badsong520/SongRate
+          files: |
+            release/SongRate-win-x64.zip
+            release/SHA256SUMS.txt
+          body_path: release/RELEASE_BODY.md

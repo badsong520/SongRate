@@ -204,11 +204,16 @@
       }
     }
 
-    function contentKey(msg, now, node) {
+    function dedupeUser(msg) {
+    if (msg && msg.platform === "bilibili") return "bilibili:" + normalizeText(msg.userId || msg.username);
+    return normalizeText(msg && msg.username);
+  }
+
+  function contentKey(msg, now, node) {
       var stable = stableNodeId(node);
       if (stable) return "id:" + stable;
       var bucket = Math.floor((now || 0) / bucketMs);
-      return normalizeText(msg && msg.username) + "\n" + normalizeText(msg && msg.message) + "\n" + bucket;
+      return dedupeUser(msg) + "\n" + normalizeText(msg && msg.message) + "\n" + bucket;
     }
 
     function rememberKey(key) {
@@ -225,7 +230,7 @@
       var stable = stableNodeId(node);
       if (stable) return !!keys["id:" + stable];
       var bucket = Math.floor((now || 0) / bucketMs);
-      var base = normalizeText(msg && msg.username) + "\n" + normalizeText(msg && msg.message) + "\n";
+      var base = dedupeUser(msg) + "\n" + normalizeText(msg && msg.message) + "\n";
       return !!keys[base + bucket] || !!keys[base + (bucket - 1)];
     }
 
@@ -403,9 +408,93 @@
     return out;
   }
 
+  var BILIBILI_ROW_SELECTORS = [".chat-item.danmaku-item", "[data-danmaku]"];
+
+  function isBilibiliNonChat(row) {
+    var el = row;
+    while (el && el.nodeType === 1) {
+      var cls = el.className;
+      if (cls && typeof cls !== "string") cls = cls.baseVal || "";
+      var tokens = String(cls || "").toLowerCase().split(/\s+/);
+      var isSpecificRow = el === row || matches(el, ".chat-item");
+      for (var i = 0; i < tokens.length; i++) {
+        var t = tokens[i];
+        if (/^(?:gift|gifts|welcome|system|sys|guard|guard-buy|guardbuy|buy-guard|super-chat|superchat|sc|enter|entry|interact|interaction|like|follow|notice|announce|announcement|purchase)(?:-(?:item|msg|message|notice|notification|row|list|panel|container|card|wrapper))$/.test(t)) {
+          return true;
+        }
+        if (isSpecificRow && /^(?:gift|welcome|system|super-chat|superchat|enter|interact|notice)$/.test(t)) return true;
+      }
+      if (isSpecificRow) {
+        var kind = (attr(el, "data-cmd") || attr(el, "data-event") || attr(el, "data-chat-type")).toUpperCase();
+        var type = attr(el, "data-type").toUpperCase();
+        var blocked = /^(?:SEND_GIFT|COMBO_SEND|GIFT|INTERACT_WORD|ENTER|WELCOME|WELCOME_GUARD|SYSTEM|SYS_MSG|NOTICE_MSG|GUARD_BUY|USER_TOAST_MSG|SUPER_CHAT.*|SC|LIKE_INFO_V3_CLICK|LIKE_INFO_V3_UPDATE)$/;
+        if (blocked.test(kind) || blocked.test(type)) return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+
+  function bilibiliFallbackMessage(row, username) {
+    var content = firstText(row, [".danmaku-content"]);
+    if (content) return content;
+    var right = queryFirst(row, [".danmaku-item-right"]);
+    if (!right || !right.cloneNode) return "";
+    var copy = right.cloneNode(true);
+    var excluded = Array.prototype.slice.call(copy.querySelectorAll(
+      ".user-name, .danmaku-item-user-name, .user-name-wrapper, [class*='fans-medal'], [class*='wealth-medal'], [class*='user-title'], .admin-icon, .guard-icon, .time, .danmaku-time, img, button, script, style"
+    ));
+    var removedName = false;
+    for (var j = 0; j < excluded.length; j++) {
+      if (matches(excluded[j], ".user-name, .danmaku-item-user-name, .user-name-wrapper")) removedName = true;
+      if (excluded[j].parentNode) excluded[j].parentNode.removeChild(excluded[j]);
+    }
+    var message = textOf(copy);
+    if (!removedName && username && message.indexOf(username) === 0) {
+      var rest = message.slice(username.length);
+      if (/^\s*[:：]/.test(rest)) message = normalizeText(rest.replace(/^\s*[:：]\s*/, ""));
+    }
+    if (removedName) message = normalizeText(message.replace(/^[:：]\s*/, ""));
+    return message;
+  }
+
+  function extractBilibiliMessages(root) {
+    var scope = root || (typeof document !== "undefined" ? document : null);
+    if (!scope) return [];
+    var candidates = queryAll(scope, BILIBILI_ROW_SELECTORS.join(", "));
+    var candidateSet = new Set(candidates);
+    var out = [];
+    for (var i = 0; i < candidates.length; i++) {
+      var row = candidates[i];
+      var nested = false;
+      var parent = row.parentElement;
+      while (parent) {
+        if (candidateSet.has(parent)) { nested = true; break; }
+        parent = parent.parentElement;
+      }
+      if (nested || isBilibiliNonChat(row)) continue;
+
+      var dataName = attr(row, "data-uname");
+      var username = stripTrailingColon(dataName || firstText(row, [".user-name", ".danmaku-item-user-name"]));
+      var uid = attr(row, "data-uid");
+      var userId = /^[1-9]\d*$/.test(uid) ? uid : (stripTrailingColon(dataName) || username);
+      var message = attr(row, "data-danmaku");
+      if (!message) {
+        var inner = queryAll(row, "[data-danmaku]");
+        for (var j = 0; j < inner.length && !message; j++) message = attr(inner[j], "data-danmaku");
+      }
+      if (!message) message = bilibiliFallbackMessage(row, username);
+      if (!message || (!username && !userId)) continue;
+      if (!username) username = userId;
+      out.push({ platform: "bilibili", userId: userId, username: username, message: message, node: row });
+    }
+    return out;
+  }
+
   function detectChatPlatform(hostname, pathname) {
     var host = String(hostname || "").toLowerCase();
     var path = String(pathname || "");
+    if (host === "live.bilibili.com" && /^\/(?:blanc\/)?\d+\/?$/.test(path)) return "bilibili";
     if (host === "live.douyin.com" || host.endsWith(".live.douyin.com")) return "douyin";
     if (host === "www.tiktok.com" || host === "tiktok.com") {
       if (/\/@[^/]+\/live\/?/.test(path) || /\/live\/?/.test(path)) return "tiktok";
@@ -538,6 +627,7 @@
   var PLATFORM_LABELS = {
     "douyin": "抖音直播间",
     "tiktok": "TikTok 直播间",
+    "bilibili": "B 站直播间",
     "netease-web": "网易云网页版",
     "qq-web": "QQ 音乐网页版",
     "youtube": "YouTube",
@@ -1080,9 +1170,11 @@
     '[class*="chat-room"]'
   ];
 
+  var BILIBILI_CONTAINER_SELECTORS = ["#chat-items", ".chat-history-panel", ".chat-item-list", ".chat-items", ".chat-list", "#chat-vm"];
+
   function findChatSelector(doc, platform, items) {
-    var containers = platform === "tiktok" ? TIKTOK_CONTAINER_SELECTORS : DOUYIN_CONTAINER_SELECTORS;
-    var rows = platform === "tiktok" ? TIKTOK_ROW_SELECTORS : DOUYIN_ROW_SELECTORS;
+    var containers = platform === "bilibili" ? BILIBILI_CONTAINER_SELECTORS : platform === "tiktok" ? TIKTOK_CONTAINER_SELECTORS : DOUYIN_CONTAINER_SELECTORS;
+    var rows = platform === "bilibili" ? BILIBILI_ROW_SELECTORS : platform === "tiktok" ? TIKTOK_ROW_SELECTORS : DOUYIN_ROW_SELECTORS;
 
     function findContainer(requireMessages) {
       for (var i = 0; i < containers.length; i++) {
@@ -1128,7 +1220,7 @@
     }
     var enabled = opts.enabled !== false;
     if (chat) {
-      var items = chat === "tiktok" ? extractTikTokMessages(doc) : extractDouyinMessages(doc);
+      var items = chat === "bilibili" ? extractBilibiliMessages(doc) : chat === "tiktok" ? extractTikTokMessages(doc) : extractDouyinMessages(doc);
       var selector = findChatSelector(doc, chat, items);
       var source = opts.messages && opts.messages.length ? opts.messages : items;
       // If captured history exists but the current DOM has messages, prefer history
@@ -1345,6 +1437,7 @@
     createChatDeduper: createChatDeduper,
     extractDouyinMessages: extractDouyinMessages,
     extractTikTokMessages: extractTikTokMessages,
+    extractBilibiliMessages: extractBilibiliMessages,
     detectChatPlatform: detectChatPlatform,
     detectMusicPlatform: detectMusicPlatform,
     extractWebMusic: extractWebMusic,

@@ -1,194 +1,195 @@
-# SongRate
+# SongRate Standard Edition
 
-![Demo / Pre-release](https://img.shields.io/badge/Demo%20%2F%20Pre--release-v0.3.0--demo-orange)
+![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-brightgreen)
+![License: MIT](https://img.shields.io/badge/License-MIT-blue)
+![Windows x64](https://img.shields.io/badge/Windows-x64%20portable-informational)
 
-[简体中文](README.md)
+[简体中文](README.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/badsong520/SongRate/issues/new/choose) · [Download](https://github.com/badsong520/SongRate/releases)
 
-> [!WARNING]
-> This is a **Demo 3 preview / Pre-release (`v0.3.0-demo`)** for testing and community feedback. 当前为 **Demo 3 测试版（`v0.3.0-demo`）**，用于测试和收集社区反馈。
->
-> Verified so far: automated tests, the dark studio dashboard v2, the Liquid Glass OBS overlay, and read-only protocol checks. 已经验证：自动化测试、深色工作室控制台 v2、Liquid Glass OBS 叠加层，以及只读协议检查。
->
-> Still awaiting real Windows 11 live-streaming verification: Windows 11 `.exe` double-click and SmartScreen, real Windows QQ Music / NetEase / Spotify capture via Now Playing / SMTC, and long-session OBS stability. 仍待真实 Windows 11 直播验证：Windows 11 双击 `.exe` 与 SmartScreen、通过 Now Playing / SMTC 读取真实的 Windows QQ 音乐 / 网易云 / Spotify，以及长时间 OBS 稳定性。
->
-> Repository: [https://github.com/badsong520/SongRate](https://github.com/badsong520/SongRate)  
-> Releases: [https://github.com/badsong520/SongRate/releases](https://github.com/badsong520/SongRate/releases)
+SongRate is a **multi-platform audience rating overlay for streamers**. It detects the song that is playing, viewers send `1`–`10` in chat, and the result appears live on a transparent OBS overlay. Everything is processed on your own computer.
 
-Live song rating overlay for streamers. SongRate watches the current track, lets viewers rate it during playback or after it ends, reads 1–10 scores from chat, and shows a transparent overlay for OBS.
+<p align="center">
+  <img src="docs/images/vinyl-classic-obsidian.png" alt="SongRate default vinyl cover: Classic Obsidian" width="220">
+</p>
+<p align="center"><sub>Default vinyl cover "Classic Obsidian", shown when a song has no artwork, the artwork fails to load, or no music is connected yet.</sub></p>
 
-## What's new in v0.3.0-demo (Demo 3 preview)
+## Which edition?
 
-- **Check for updates**: a subtle "Check for updates" button in the dashboard header compares against GitHub Releases (pre-releases included) and turns into an update pill linking to the release page. Offline or rate-limited checks fail silently.
-- **Export / import settings**: export `songrate-settings.json` from the settings drawer and import it after upgrading to a new folder. Bilibili SESSDATA and the TikTok API key are stripped from exports.
-- **Export song ratings (CSV)**: export this session's rated songs (title, artist, average, votes, settled time) as UTF-8 CSV with BOM so Excel on Windows shows Chinese correctly.
-- **Clean switch between rooms / platforms**: connecting a new room stops connections on other platforms first, and late messages from stopped connections are dropped.
-- **Small OBS canvas auto-fit**: with a small browser source such as `520×180` or `600×200`, the overlay scales down to stay inside the frame; `1920×1080` is unchanged.
-- **Unified vinyl cover**: songs without artwork, or whose cover fails to load, show one clean vinyl record image.
-- **No demo tracks in production**: without `SONGRATE_DEMO_MODE=1`, a saved `demo` music source stays idle instead of showing demo songs.
-- Also includes the built-in user guide and first-run tour, music-app priority with progress interpolation, lyric title cleanup with NetEase fallback, prefix-only scoring, automatic port fallback, and the SongRate Companion browser extension (`extension/`).
+| | **Standard** (`main` branch) | **Minimal** ([`minimal` branch](https://github.com/badsong520/SongRate/tree/minimal)) |
+| --- | --- | --- |
+| Best for | Dedicated song-rating streams, live music performances (piano / guitar singing), and general "rate anything" streams | A quiet companion widget for gaming and chill-chat streams (e.g. Fortnite, Minecraft) |
+| On screen | Now-playing card, rating card / single-line rating, leaderboard, each draggable | One small widget near the bottom that morphs smoothly between playback progress and the live rating |
+| Leaderboard | Yes, kept across restarts | No |
+| Customization | Full: card / line, styles A/B, dot / rocket, opacity, scale, position | Core toggles only, restrained look |
+| Animation | Full settlement effects | Only the light morph and flash; no high-score effects |
+| Dashboard | Full settings | Single screen, one live-room field that detects the platform |
+| Download | `SongRate-win-x64.zip` | `SongRate-Minimal-win-x64.zip` |
 
-## What's new in v0.2.0-demo
+Both editions share the same scoring rules, music detection, browser extension, and log export.
 
-- **Rate while the song plays**: Choose `during-song` or `after-song` (the default, compatible with older settings). With `during-song`, viewers can rate the current song during playback; by default each viewer's latest valid score replaces their previous one, and the result settles onto the leaderboard when the track changes. Songs played for less than the minimum play time are not ranked.
-- **Minimalist single-line rating**: The original rating card remains available. **Style A (bare line)** has no background, and **Style B (glass capsule)** sits on a glass background. Either style can replace the score distribution curve inside the original card or appear as a standalone module. Choose a glowing white dot or a **21px horizontal rocket 🚀**. The indicator grows brighter from 0 to 10 and glides slowly; the rocket flame breathes gently on a 2.2–2.6 second cycle. Standalone lines can hide the score and vote count.
-- **Static border and long titles**: The rating card border stays static and no longer flashes on votes. The settlement shimmer is drawn on a separate layer. Long titles scroll only within the title area and no longer run under the cover or score.
-- **Automatic synced lyrics**: When the player provides no lyrics, SongRate looks up time-synced LRC lyrics by title and artist on [LRCLIB](https://lrclib.net) and caches them in `data/lyrics-cache.json` (up to 300 tracks). The lyric line hides when no lyrics are available.
-- **Web player bridge**: Copy the web music bridge script for QQ Music / NetEase Cloud Music from the dashboard and install it in Tampermonkey or Violentmonkey. Keep the music source on **Auto**. The script posts the current song to `POST /api/music/ingest` every 3 seconds; after 35 seconds without an update, the bridge is treated as disconnected.
-- **3-second pre-stream check and runtime logs**: The dashboard's live chat feed shows recent messages and indicates when a message arrived within the last 3 seconds. Send any chat message before going live to confirm that chat is reaching SongRate. Runtime events are written to `data/logs/songrate-runtime.log`, which rotates at 2 MB and keeps 2 older files.
-- **Bilibili chat compatibility**: SongRate accepts both `DANMU_MSG` and suffixed `DANMU_MSG:...` commands, sends `buvid` during authentication, and reports connected only after a successful authentication reply. If a connection fails, it rotates through the chat servers returned in `host_list`. The dashboard shows packet, message, and error counts.
-- **No simulated data in normal use**: By default, the overlay and dashboard preview show only real ratings. If no player is found, SongRate waits for music instead of switching to a demo track, and simulation endpoints return 403. Start with `SONGRATE_DEMO_MODE=1` to enable simulation. The "Demo" in the release name means this is a pre-release; it does not enable simulation.
-- **Persistent leaderboard**: Settled songs with at least one vote are saved to `data/leaderboard.json`, restored after a restart, and shown live on the dashboard. Settling early ends the round normally and ranks the song; skipping discards the round. Starting a rating again for the same active song does not clear its votes, and trying to start one with no song shows an error.
+## Quick start (Windows, no install)
 
-**License:** MIT
+1. Download **`SongRate-win-x64.zip`** (Standard) from [Releases](https://github.com/badsong520/SongRate/releases).
+2. **Right-click the zip → Extract All** into a permanent folder. Do not run it from inside the zip.
+3. Double-click `Start-SongRate.bat` (or `SongRate.exe`). A black console window opens. **Minimize it, do not close it**, because closing it stops SongRate. Node.js is not required.
+4. The dashboard opens at [http://127.0.0.1:8787/dashboard](http://127.0.0.1:8787/dashboard). Follow the three steps at the top: connect your live room → connect music → copy the OBS link.
+5. In OBS, add a Browser Source with [http://127.0.0.1:8787/overlay](http://127.0.0.1:8787/overlay).
 
-**Let your AI set up SongRate:** `Read AI_SETUP.md and llms.txt, configure SongRate on this machine, then give me http://127.0.0.1:8787/overlay. Never echo SESSDATA or API keys.`
+If Windows says "Windows protected your PC", see [Windows security prompts](#windows-security-prompts-smartscreen--antivirus).
 
-## Quick start
+> Keep the `dist\web` folder next to `SongRate.exe`, otherwise the dashboard and overlay cannot load.
 
-Node.js 20+ is enough for development. Windows users can also run the portable package with no Node install.
+### From source (developers)
+
+Requires Node.js 20+.
 
 ```bash
 npm install
 npm run build
 npm start
+npm run build:win   # creates release/SongRate-win-x64.zip
 ```
 
-- Dashboard: [http://127.0.0.1:8787/dashboard](http://127.0.0.1:8787/dashboard)
-- Overlay: [http://127.0.0.1:8787/overlay](http://127.0.0.1:8787/overlay)
+## OBS Browser Source settings
 
-The default music source is **Auto**. Start playing a song, and SongRate looks for the web player bridge, then Now Playing, then the system media session. Connect live chat on the dashboard and viewers can rate according to the selected timing. Songs that received votes show their final score at settlement and are added to the leaderboard.
+| Setting | Recommended |
+| --- | --- |
+| URL | `http://127.0.0.1:8787/overlay` (use `127.0.0.1`, not `localhost`) |
+| Width × Height | `1920 × 1080` (same as the canvas). Small sizes such as `520×180` or `600×200` scale down and stay inside the frame |
+| Custom CSS | Leave the OBS default (already transparent) |
+| Control audio via OBS | Off |
+| Shutdown source when not visible | Off |
+| Refresh browser when scene becomes active | Optional. State lives in the local server and is restored after a refresh |
 
-Use the language button on the dashboard to switch Chinese and English. The choice is saved, and the overlay follows it. An overlay URL can also force a language with `?lang=en` or `?lang=zh`.
+- Put the browser source **above** other sources in the OBS Sources list.
+- Do not add `bg=preview` to the URL; that is only for the dashboard preview background.
+- Other apps with web sources, such as TikTok LIVE Studio, work the same way.
+- If port 8787 is busy, SongRate moves to the next free port. The console window and dashboard show the actual port; update the OBS URL to match.
 
-### Windows portable package
+## How viewers rate
 
-Download `SongRate-win-x64.zip` from [GitHub Releases](https://github.com/badsong520/SongRate/releases), or build it locally:
-
-```bash
-npm run build:win
-```
-
-This writes `release/SongRate-win-x64.zip`. Unzip it and run `Start-SongRate.bat` or `SongRate.exe`. The app serves `http://127.0.0.1:8787/dashboard` and does not need Node.js on the Windows PC.
-
-This is a Demo preview. Windows 11 double-click launch, SmartScreen, and real live-streaming use still need verification.
-
-## OBS Browser Source
-
-1. Start SongRate.
-2. Copy the overlay URL from the dashboard.
-3. Add a Browser Source in OBS, 直播姬, TikTok LIVE Studio, or another tool that can load a web page.
-4. Set the size to `1920×1080` and enable a transparent background.
-5. Leave `bg=preview` off. That parameter is only for the dashboard preview.
-
-Example:
-
-```text
-/overlay?style=frameless&position=bottom-left&scale=1&opacity=0.14&showCover=true&showTitle=true&showLyrics=true&distributionMode=curve&lang=en
-```
-
-Now Playing, the rating card, and the leaderboard can be dragged separately. Drop a module near the left or right edge to dock it. **Reset module positions** on the dashboard restores the defaults.
-
-## Music sources
-
-### QQ Music, NetEase Cloud Music, and Spotify via Now Playing
-
-1. Install [Widdit/now-playing-service](https://github.com/Widdit/now-playing-service) v2.2.1 and start it. The default address is `http://127.0.0.1:9863`.
-2. Play a song in QQ Music, NetEase Cloud Music, or Spotify.
-3. In SongRate, choose **Now Playing** and keep the URL `http://127.0.0.1:9863`.
-
-SongRate polls `GET /api/query` for title, artist, album, cover, duration, and progress, and connects to `WS /api/ws/lyric` for synced LRC lines. Track changes are detected from the track id or `title + artist`.
-
-Real Windows player capture is still awaiting live verification. The automated checks cover the read-only Now Playing protocol.
-
-### Windows SMTC
-
-On Windows 10/11, choose **SMTC**. SongRate reads the system media session directly, so QQ Music, NetEase, Spotify, and other players that publish SMTC metadata work with no extra install. SMTC itself does not provide synced lyrics; SongRate fills them in automatically from LRCLIB.
-
-Linux can fall back to `playerctl`. Other systems should use Now Playing or Demo mode. Real Windows 11 SMTC capture is still awaiting verification.
-
-### Web players
-
-Besides the QQ Music / NetEase Cloud Music userscript available on the dashboard, other web players or local tools can push tracks through this endpoint. Only `title` is required; `album`, `coverUrl`, and `lyricsLrc` are also optional.
-
-```bash
-curl -X POST http://127.0.0.1:8787/api/music/ingest \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Lemon","artist":"米津玄師","positionMs":1000,"durationMs":274301,"state":"playing","source":"MyPlayer"}'
-```
-
-### Demo
-
-Start SongRate with `SONGRATE_DEMO_MODE=1` to use built-in mock tracks, sample lyrics, manual next / previous / pause controls, and simulated viewer votes.
-
-```bash
-# Linux / macOS
-SONGRATE_DEMO_MODE=1 npm start
-
-# Windows PowerShell
-$env:SONGRATE_DEMO_MODE="1"; npm start
-```
-
-## Chat setup
-
-Viewers send `1`–`10`. Half-point scores such as `8.5` are optional. The latest valid score from the same viewer is kept by default.
-
-### Twitch
-
-Enter the channel name. SongRate uses anonymous read-only IRC and does not need an OAuth token.
-
-### Bilibili
-
-Enter the live room ID. Optional `SESSDATA` lets SongRate read the real viewer UID. Without it, anonymous messages are deduplicated by sender hash or nickname. Bilibili may restrict anonymous connections, withholding chat or masking viewer details.
-
-### TikTok
-
-Enter `@username`. If the free signature quota is exhausted, add an Euler Stream API key. You can also forward TikTok chat to the ingest API.
-
-### Douyin
-
-Run a bridge such as [douyinLive](https://github.com/jwwsjlm/douyinLive) or [DouyinLiveWebFetcher](https://github.com/saermart/DouyinLiveWebFetcher), then enter the bridge WebSocket and room ID. The default bridge is `ws://127.0.0.1:1088/ws/<roomId>`.
-
-External chat can also be posted locally:
-
-```bash
-curl -X POST http://127.0.0.1:8787/api/chat/ingest \
-  -H "Content-Type: application/json" \
-  -d "{\"platform\":\"douyin\",\"userId\":\"1\",\"username\":\"viewer\",\"message\":\"8\"}"
-```
-
-WebSocket ingest: `ws://127.0.0.1:8787/ws/ingest`
-
-## Rating defaults
+- **Default rule: the whole message must be a single number**, such as `8`, `10`, `8.5` (full-width `８` works too). Numbers inside a sentence, such as "already 8 o'clock" or "I'd give it 9", are **not** counted.
+- **Prefix only** (optional): only `#8`, `8分`, `评分8`, `打分8.5`, `score 8` and similar marked forms count.
+- Range `1`–`10`; optional 0.5 steps such as `8.5`. By default each viewer keeps their latest valid score.
+- **Track-switch cooldown**: during in-song rating, votes in the first **5 seconds** after a new song starts (adjustable 0–15, 0 = off) are ignored, so delayed votes for the previous song do not bleed into the new one. Manually started rounds are not affected.
+- **Pause keeps votes**: pausing a song keeps its votes. If the player briefly stops reporting the paused song, the round is not settled or cleared. When the song ends or is switched, a round that has votes is settled with exactly those votes.
+- **No double counting**: if both the built-in connection and the browser extension are running, the same message received from both within 2 seconds counts once. When a Bilibili anonymous copy and a real-UID copy overlap, the real UID wins.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Rating timing | `after-song` | `after-song`: rate after the song; `during-song`: rate during playback |
-| Rating window | 60s | Audience scoring after a track change in `after-song` mode |
-| Settlement display | 30s | Final score shown before the card docks |
-| Min play time | 15s | Songs shorter than this are not rated |
+| Rating timing | `after-song` | `after-song`: rate after the song ends; `during-song`: rate while it plays |
+| Score trigger | Whole message is a number | Can switch to "prefix only" |
+| Track-switch cooldown | 5 s | Time after a new song starts during which votes are ignored |
+| Rating window | 60 s | In `after-song` mode, how long the previous song stays open for votes |
+| Settlement display | 30 s | How long the final score stays before the card hides |
+| Minimum play time | 15 s | Songs played for less than this are not rated (a round that already has votes is still settled) |
 
-## Tests
+## Supported platforms
+
+| Platform | How to connect | Notes |
+| --- | --- | --- |
+| Twitch | Channel name | Anonymous read-only connection, no login or OAuth |
+| Bilibili | Room number | Anonymous connections may be masked; add SESSDATA in advanced options, or use the Companion extension to read real UIDs from a logged-in web page |
+| Douyin | Local chat bridge, or the Companion extension | Default bridge `ws://127.0.0.1:1088/ws/<roomId>` |
+| TikTok | `@username`, or the Companion extension | Euler Stream API key optional when the free signing quota runs out |
+
+External tools can push chat to `POST http://127.0.0.1:8787/api/chat/ingest` or `ws://127.0.0.1:8787/ws/ingest`.
+
+### Music sources
+
+- **Auto** (default): tries the web player bridge, Now Playing, and Windows media sessions (SMTC).
+- **Windows media sessions (SMTC)**: works without extra installs for QQ Music, NetEase, Spotify and other players that report to Windows. SMTC has no lyrics, so SongRate fills in synced lyrics from [LRCLIB](https://lrclib.net).
+- **Now Playing**: [Widdit/now-playing-service](https://github.com/Widdit/now-playing-service) at `http://127.0.0.1:9863`.
+- **Web players**: the SongRate Companion extension, or the web player script from the dashboard.
+- When no music is connected, the widget shows a clean idle state: the Classic Obsidian vinyl, 「无」 for title and lyrics, and `0:00 / 0:00`. No demo songs or fake data appear.
+
+## SongRate Companion browser extension (v0.3.0)
+
+The Windows zip already includes the `extension` folder.
+
+1. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
+2. Turn on **Developer mode**.
+3. Click **Load unpacked** and choose the `extension` folder inside the SongRate folder.
+4. Start SongRate first, then click the extension icon. "Connected to local SongRate" means it works.
+
+What it does:
+
+- Forwards new chat from logged-in **Bilibili, Douyin and TikTok** web live rooms to local SongRate. On Bilibili, when logged in, it reads the real UID and full nickname from the page, with no SESSDATA copying and no access to browser cookies.
+- Syncs title, artist and progress from web music players: NetEase web, QQ Music web, YouTube, YouTube Music, Spotify Web, and Bilibili video pages.
+- Syncs web lyrics from NetEase web, QQ Music web and YouTube Music.
+
+After updating the extension, reload it on the extensions page and refresh open live room or music tabs. See [extension/README.md](extension/README.md).
+
+## Data, backup and upgrades
+
+- Settings, leaderboard, lyrics cache and runtime logs live in the `data\` folder inside the SongRate folder. Nothing is uploaded.
+- **Upgrading**: click **Export settings** at the bottom of the dashboard Settings drawer to get `songrate-settings.json`. Extract the new version into a **new folder**, then use **Import settings**. You can also copy the whole `data\` folder across. Exported settings leave out Bilibili SESSDATA and the TikTok API key.
+- **Export song ratings (CSV)**: exports this session's rated songs with a UTF-8 BOM so Excel on Windows shows Chinese correctly.
+
+## Reporting a problem: export the runtime log
+
+1. Open the dashboard and click **使用说明 / User guide** at the top right.
+2. Under Troubleshooting, click **导出运行日志 / Export runtime log**. It downloads `songrate-runtime.log`.
+3. Open it in a text editor before sharing. It contains **no** cookies, passwords, SESSDATA or API keys, but it **may contain viewer nicknames and chat messages**.
+4. Open [GitHub Issues](https://github.com/badsong520/SongRate/issues/new/choose), choose **Bug report**, and drag the `.log` file into the box (or zip it first).
+
+If the export fails, copy `data\logs\songrate-runtime.log` from the SongRate folder manually.
+
+## Windows security prompts (SmartScreen / antivirus)
+
+The SongRate Windows program is **not code-signed yet**. SmartScreen warns about unrecognized unsigned programs with "Windows protected your PC". This does not mean the file is a virus. After confirming the download came from this repository's Releases:
+
+1. Click **More info**.
+2. Click **Run anyway**.
+
+If antivirus software deletes or quarantines the file, check the SHA-256 first before restoring it.
+
+**Verify SHA-256**:
+
+```powershell
+Get-FileHash .\SongRate-win-x64.zip -Algorithm SHA256
+# or in cmd:
+certutil -hashfile SongRate-win-x64.zip SHA256
+```
+
+Compare the result with `SHA256SUMS.txt` attached to that release.
+
+**Port and firewall**: SongRate listens only on `127.0.0.1:8787` by default, so other computers cannot reach it. If Windows Firewall asks, allowing private networks is enough.
+
+## FAQ
+
+- **The black window flashes and closes**: read the error in the window. Usually the zip was not fully extracted; use Extract All again.
+- **Dashboard does not open**: make sure the black window is still open. If the port was busy, use the new port shown in the window.
+- **Nothing in OBS**: check the URL is `http://127.0.0.1:8787/overlay`, the source is on top and visible, then right-click → Refresh.
+- **Chat arrives but the score does not change**: check the reason in the dashboard chat feed, such as track-switch cooldown, duplicate from another source, or a message that is not a standalone number.
+- **Song title missing**: make sure music is playing and the music source is Auto; for web players, check the extension is connected.
+
+## Development
 
 ```bash
 npm test
 ```
 
-The suite covers the rating state machine, score parsing, chat ingest, overlay settings, and a QQ Music now-playing-service protocol loop with synced lyrics, a 60-second rating window, settlement, and the session leaderboard.
-
-## Project layout
-
 ```text
-src/server/     local HTTP + WebSocket server, rating engine, adapters
+src/server/     local HTTP + WebSocket server, rating engine, platform adapters
 src/web/        dashboard and transparent overlay
 src/shared/     shared TypeScript types
+extension/      SongRate Companion browser extension
 tests/          unit and integration tests
 ```
 
-Source and downloads: [https://github.com/badsong520/SongRate](https://github.com/badsong520/SongRate)
+See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute and [SECURITY.md](SECURITY.md) for security reports.
 
-## Authors / Credits (作者与致谢)
+**Let your AI set it up:** `Read AI_SETUP.md and llms.txt, set up SongRate on this computer, and send me http://127.0.0.1:8787/overlay. Do not repeat SESSDATA or API keys.`
 
-1. **果冻殿下 (`@badsong520`)** — Creator, Product Direction & QA
-2. **Grok Bot** — Project Coordination, Architecture & Integration Testing
-3. **编程助手（Grok Build）** — Software Engineering & Implementation
-4. **视觉设计** — UI Aesthetics, Visual Concepts & Motion Spec
+## License
+
+[MIT](LICENSE). Third-party notices: [NOTICE](NOTICE).
+
+## Authors / Credits
+
+1. **果冻殿下** (`@badsong520`) — project creator, product planning and acceptance
+2. **歪比** — Tester (测试者)
+3. **Grok Bot** — coordination, architecture breakdown and integration testing
+4. **编程助手（Grok Build）** — code development and engineering
+5. **视觉设计** — interface aesthetics, visual concepts and motion guidelines

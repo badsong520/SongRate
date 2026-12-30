@@ -6,6 +6,7 @@ export class LiveHub {
 
   add(socket: WebSocket): void {
     this.clients.add(socket);
+    socket.on("error", () => this.clients.delete(socket));
     socket.on("close", () => this.clients.delete(socket));
   }
 

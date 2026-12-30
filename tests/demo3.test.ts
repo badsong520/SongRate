@@ -63,7 +63,7 @@ describe("version check", () => {
   });
 
   it("reads the local package version", () => {
-    expect(readLocalVersion()).toBe("0.3.0-demo");
+    expect(readLocalVersion()).toBe("1.0.0");
   });
 });
 
@@ -142,7 +142,7 @@ describe("settings backup and session CSV", () => {
       expect([bytes[0], bytes[1], bytes[2]]).toEqual([0xef, 0xbb, 0xbf]);
 
       const health = (await (await fetch(base + "/api/health")).json()) as { version: string };
-      expect(health.version).toBe("0.3.0-demo");
+      expect(health.version).toBe("1.0.0");
       const version = (await (await fetch(base + "/api/version/check")).json()) as Record<string, unknown>;
       expect(Object.keys(version).sort()).toEqual(["checkedAt", "currentVersion", "hasUpdate", "latestVersion", "offline", "releaseUrl"]);
     });
@@ -202,10 +202,15 @@ describe("production never shows demo songs", () => {
 });
 
 describe("unified vinyl fallback cover", () => {
-  it("returns the same vinyl image for every title and seed", () => {
+  it("returns the same static vinyl asset path for every title and seed and ships a 512x512 PNG", async () => {
     expect(svgCoverDataUrl("夜航星", "不才", 0)).toBe(VINYL_COVER_DATA_URL);
     expect(svgCoverDataUrl("起风了", "买辣椒也用券", 3)).toBe(VINYL_COVER_DATA_URL);
-    expect(decodeURIComponent(VINYL_COVER_DATA_URL)).toContain("<circle");
+    expect(VINYL_COVER_DATA_URL).toBe("/assets/vinyl-default.png");
+    const { readFileSync } = await import("node:fs");
+    const png = readFileSync(join(process.cwd(), "public/assets/vinyl-default.png"));
+    expect(png.subarray(1, 4).toString("ascii")).toBe("PNG");
+    expect(png.readUInt32BE(16)).toBe(512);
+    expect(png.readUInt32BE(20)).toBe(512);
   });
 });
 

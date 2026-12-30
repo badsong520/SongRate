@@ -1236,10 +1236,23 @@ function SettingsDrawer({
                   ? "Only explicit scores count: #8, #8.5, 8分, 评分8, 打分8.5, score 8. A bare “6” in chat is ignored."
                   : "只有带标记的分数才计入：#8、#8.5、8分、评分8、打分8.5、score 8。聊天里随手发的「6」不会被当成打分。"
                 : draft.language === "en"
-                  ? "Any chat message that is just a number in range counts as a score. Switch to Prefix only if casual numbers get counted."
-                  : "范围内的纯数字弹幕都会算作打分。如果聊天里的数字被误计入，可切换为「带标记才算」。"}
+                  ? "Only chat messages that are strictly a standalone number in range (1–10, or x.5 with decimals) count as a score; numbers inside sentences are ignored. Switch to Prefix only for stricter matching."
+                  : "只有整条弹幕本身是范围内的纯数字（1–10，开小数时含 x.5）时才算打分，句子中夹带的数字不会误计入。如需更严格，可切换为「带标记才算」。"}
             </p>
           </div>
+          <Stepper
+            label={draft.language === "en" ? "Track-switch cooldown" : "切歌防串分冷却"}
+            value={draft.rating.switchCooldownSec ?? 5}
+            unit={copy.secondsUnit}
+            min={0}
+            max={15}
+            onChange={(switchCooldownSec) => setRating({ switchCooldownSec })}
+          />
+          <p className="helper">
+            {draft.language === "en"
+              ? "During in-song rating, votes in the first seconds after a new song starts are ignored, so delayed votes for the previous song are not counted. 0 = off. Manual start is not affected."
+              : "边播边评时，新歌开始后的前几秒不收打分，避免直播延迟导致上一首歌的票串到新歌。0 = 关闭；手动开始评分不受影响。"}
+          </p>
           <Stepper
             label={copy.ratingDurationShort}
             value={draft.rating.ratingDurationSec}
