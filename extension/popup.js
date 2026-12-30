@@ -76,7 +76,7 @@
 
   var diagnoseButton = document.getElementById("diagnoseButton");
   var diagnosticBox = document.getElementById("diagnosticBox");
-  var UNSUPPORTED_HINT = "当前标签页不在支持列表，请切到抖音/TikTok 直播间或网页音乐页再测";
+  var UNSUPPORTED_HINT = "当前标签页不在支持列表，请切到B 站 / 抖音 / TikTok 直播间或网页音乐页再测";
   var diagnosticSequence = 0;
 
   function addDiagnostic(parent, tag, text, className) {
@@ -235,7 +235,7 @@
         var supported = false;
         if (url.protocol === "https:") {
           var host = url.hostname.toLowerCase();
-          supported = ["live.douyin.com", "www.tiktok.com", "tiktok.com", "music.163.com", "y.qq.com",
+          supported = ["live.bilibili.com", "live.douyin.com", "www.tiktok.com", "tiktok.com", "music.163.com", "y.qq.com",
             "www.youtube.com", "youtube.com", "music.youtube.com", "open.spotify.com"].indexOf(host) !== -1 ||
             (host === "www.bilibili.com" && url.pathname.indexOf("/video/") === 0);
         }

@@ -28,16 +28,19 @@ async function getState(base: string): Promise<LiveState> {
 }
 
 describe("single unified vinyl fallback cover", () => {
-  it("returns the same vinyl disc for every title/artist/seed", () => {
+  it("returns the same static vinyl asset path for every title/artist/seed and ships a 512x512 PNG", async () => {
     const a = svgCoverDataUrl("起风了", "买辣椒也用券", 0);
     const b = svgCoverDataUrl("Lemon", "米津玄師", 3);
     const c = svgCoverDataUrl("", "", 5);
     expect(a).toBe(VINYL_COVER_DATA_URL);
     expect(b).toBe(VINYL_COVER_DATA_URL);
     expect(c).toBe(VINYL_COVER_DATA_URL);
-    const svg = decodeURIComponent(VINYL_COVER_DATA_URL);
-    expect(svg).toContain("<circle");
-    expect(svg).not.toContain("<text");
+    expect(VINYL_COVER_DATA_URL).toBe("/assets/vinyl-default.png");
+    const { readFileSync } = await import("node:fs");
+    const png = readFileSync(join(process.cwd(), "public/assets/vinyl-default.png"));
+    expect(png.subarray(1, 4).toString("ascii")).toBe("PNG");
+    expect(png.readUInt32BE(16)).toBe(512);
+    expect(png.readUInt32BE(20)).toBe(512);
   });
 
   it("treats missing, blank and legacy colored placeholder covers as missing", () => {
@@ -109,12 +112,12 @@ describe("zero fake songs / votes in production idle state", () => {
     }
   });
 
-  it("health reports 0.2.0-minimal-demo", async () => {
+  it("health reports 1.0.0-minimal-release", async () => {
     const dir = tempDir();
     const app = await createSongRateApp({ port: 0, host: "127.0.0.1", settingsPath: join(dir, "settings.json"), demoMode: false });
     try {
       const health = (await (await fetch("http://127.0.0.1:" + app.port + "/api/health")).json()) as { version: string };
-      expect(health.version).toBe("0.2.0-minimal-demo");
+      expect(health.version).toBe("1.0.0-minimal-release");
     } finally {
       await app.close();
     }
@@ -175,7 +178,7 @@ describe("version check", () => {
       const res = await fetch("http://127.0.0.1:" + app.port + "/api/version/check");
       expect(res.status).toBe(200);
       const body = (await res.json()) as { currentVersion: string; hasUpdate: boolean };
-      expect(body.currentVersion).toBe("0.2.0-minimal-demo");
+      expect(body.currentVersion).toBe("1.0.0-minimal-release");
       expect(typeof body.hasUpdate).toBe("boolean");
     } finally {
       await app.close();

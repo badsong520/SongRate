@@ -272,10 +272,23 @@ export function OverlayApp() {
       seenVotes.current.add(item.id);
       if (item.accepted && item.score !== null) fresh.push({ id: item.id, score: item.score });
     }
+    if (seenVotes.current.size > 1000) {
+      seenVotes.current = new Set(state.scoreLog.map((item) => item.id));
+    }
     if (!fresh.length || !showBubbles) return;
     chipQueue.current.push(...fresh);
+    if (chipQueue.current.length > 8) chipQueue.current.splice(0, chipQueue.current.length - 8);
     if (spawnTimer.current === null) releaseChip();
   }, [state?.scoreLog, showBubbles]);
+
+  const activeTrackKey = `${state?.playback.track?.id ?? ""}::${state?.rating?.track.id ?? ""}::${state?.rating?.startedAt ?? ""}`;
+  useEffect(() => {
+    chipQueue.current = [];
+    if (spawnTimer.current !== null) {
+      window.clearTimeout(spawnTimer.current);
+      spawnTimer.current = null;
+    }
+  }, [activeTrackKey]);
 
   useEffect(() => {
     if (!showBubbles) {

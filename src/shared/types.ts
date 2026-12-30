@@ -103,6 +103,12 @@ export interface RatingSettings {
   ratingTimingMode?: RatingTimingMode;
   /** Anti-accidental scoring. Default "any-number". */
   scoreTriggerMode?: ScoreTriggerMode;
+  /**
+   * Seconds after an automatic (during-song) track start during which chat votes are ignored,
+   * so delayed livestream votes for the previous song do not bleed into the new one.
+   * Integer 0..15, default 5. 0 disables. Manual "start rating" bypasses the cooldown.
+   */
+  switchCooldownSec?: number;
 }
 
 export interface OverlaySettings {
@@ -268,6 +274,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     finalDisplaySec: 30,
     ratingTimingMode: "during-song",
     scoreTriggerMode: "any-number",
+    switchCooldownSec: 5,
   },
   overlay: {
     style: "frameless",

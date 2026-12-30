@@ -46,6 +46,8 @@ function settings(overrides: Partial<TimedRatingSettings> = {}): TimedRatingSett
     ratingDurationSec: 60,
     settlementDurationSec: 10,
     dedupeMode: "latest",
+    // These lifecycle tests vote right after a song starts; cooldown has its own tests.
+    switchCooldownSec: 0,
     ...overrides,
   };
 }
@@ -161,14 +163,24 @@ describe("live in-song rating", () => {
     expect(engine.exportLeaderboard()).toHaveLength(1);
   });
 
-  it("quietly discards a song that changed before the minimum play time", () => {
+  it("settles a song that received votes when it is switched away, even before the minimum play time", () => {
     const engine = new RatingEngine(settings());
     engine.observePlayback(playback(A, 0), 0);
     engine.ingestChat(vote("1", "8", 1_000), 1_000);
     engine.observePlayback(playback(B, 14_999), 14_999);
     const snap = engine.snapshot(14_999);
+    expect(snap.finalRating?.track.id).toBe("A");
+    expect(snap.finalRating?.voterCount).toBe(1);
+    expect(snap.leaderboard).toHaveLength(1);
+    expect(engine.snapshot(30_000).rating?.track.id).toBe("B");
+  });
+
+  it("quietly discards a song without votes that changed before the minimum play time", () => {
+    const engine = new RatingEngine(settings());
+    engine.observePlayback(playback(A, 0), 0);
+    engine.observePlayback(playback(B, 14_999), 14_999);
+    const snap = engine.snapshot(14_999);
     expect(snap.rating?.track.id).toBe("B");
-    expect(snap.rating?.voterCount).toBe(0);
     expect(snap.finalRating).toBeNull();
     expect(snap.leaderboard).toEqual([]);
   });
@@ -188,7 +200,10 @@ describe("live in-song rating", () => {
     engine.observePlayback(playback(A, 1_000_000, "playing", 10_000), 1_000_000);
     expect(engine.snapshot(1_000_000).rating?.sessionId).toBe(id);
     engine.observePlayback(playback(B, 1_004_999), 1_004_999);
-    expect(engine.exportLeaderboard()).toHaveLength(0);
+    // Switching away settles the paused song with the votes it had at that moment.
+    const board = engine.exportLeaderboard();
+    expect(board).toHaveLength(1);
+    expect(board[0]).toMatchObject({ voterCount: 1, average: 8 });
   });
 
   it("does not open a rating until a waiting track actually plays", () => {

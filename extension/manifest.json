@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "SongRate Companion（极简伴侣）",
-  "version": "0.2.0",
-  "description": "把抖音 / TikTok 直播间弹幕和网页音乐播放进度，轻量直推到本机 SongRate，无需桥接软件。",
+  "version": "0.3.0",
+  "description": "把 B 站 / 抖音 / TikTok 直播间弹幕和网页音乐播放进度，轻量直推到本机 SongRate，无需桥接软件。",
   "permissions": [
     "storage"
   ],
@@ -11,6 +11,7 @@
     "http://localhost/*",
     "https://live.douyin.com/*",
     "https://www.tiktok.com/*",
+    "https://live.bilibili.com/*",
     "https://music.163.com/*",
     "https://y.qq.com/*",
     "https://www.youtube.com/*",
@@ -39,7 +40,8 @@
     {
       "matches": [
         "https://live.douyin.com/*",
-        "https://www.tiktok.com/*"
+        "https://www.tiktok.com/*",
+        "https://live.bilibili.com/*"
       ],
       "js": [
         "lib/extractors.js",

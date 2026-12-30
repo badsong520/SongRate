@@ -39,12 +39,6 @@ function validate(score: number, settings: RatingSettings): ParsedScore {
   return { ok: true, score: Number(rounded.toFixed(2)), reason: "ok" };
 }
 
-const STRICT_RE =
-  /^\s*(?:打分|评分|score)?\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(?:分|\/\s*10|points?)?\s*$/i;
-
-const LOOSE_RE =
-  /(?:^|[^\d.])(\d+(?:\.\d+)?)(?:\s*(?:分|\/\s*10))?(?:$|[^\d.])/;
-
 /**
  * Prefix mode: only explicit scores count, so casual chat numbers ("1", "666" -> out of range, "8") are ignored.
  * Accepted: "#8", "＃8.5", "8分", "评分8", "打分8.5", "评分：8", "score 8", "8/10".
@@ -59,6 +53,9 @@ export function parsePrefixScore(text: string, settings: RatingSettings): Parsed
   return validate(Number(raw), settings);
 }
 
+/** Default mode: the whole trimmed message must be a bare number ("8", "10", "8.5", fullwidth "８"). */
+const STANDALONE_RE = /^\d+(?:\.\d+)?$/;
+
 export function parseScore(message: string, settings: RatingSettings): ParsedScore {
   const text = normalizeScoreText(message);
   if (!text) {
@@ -69,26 +66,13 @@ export function parseScore(message: string, settings: RatingSettings): ParsedSco
     return parsePrefixScore(text, settings);
   }
 
-  const strict = text.match(STRICT_RE);
-  if (strict?.[1]) {
-    return validate(Number(strict[1]), settings);
-  }
-
-  if (!settings.allowLooseParse) {
+  // Strict standalone rule: digits buried inside a chat sentence ("两票7.5了呀",
+  // "已经8点了", "我觉得9分吧") are never extracted. Marked forms (#8, 8分, 评分8)
+  // only count in prefix mode.
+  if (!STANDALONE_RE.test(text)) {
     return { ok: false, score: null, reason: "not-a-score" };
   }
-
-  // Loose mode still requires the message to be short so normal chat is ignored.
-  if (text.length > 16) {
-    return { ok: false, score: null, reason: "not-a-score" };
-  }
-
-  const loose = ` ${text} `.match(LOOSE_RE);
-  if (loose?.[1]) {
-    return validate(Number(loose[1]), settings);
-  }
-
-  return { ok: false, score: null, reason: "not-a-score" };
+  return validate(Number(text), settings);
 }
 
 export function buildDistribution(

@@ -1,4 +1,4 @@
-/* Douyin / TikTok live chat content script. */
+/* Bilibili / Douyin / TikTok live chat content script. */
 (function () {
   "use strict";
 
@@ -26,18 +26,29 @@
     }
   }
 
+  var chatEnabled = false;
+  var enabled = false;
+  var observer = null;
+  var deduper = X.createChatDeduper();
+  var primed = false;
+  var primeTimer = null;
+  var scanTimer = null;
+  var navTimer = null;
+  var capturePath = location.pathname;
+  var currentHref = location.href;
+
   chrome.runtime.onMessage.addListener(function (msg, _sender, sendResponse) {
     if (!msg || msg.type !== "SONGRATE_DIAGNOSE") return false;
     var report;
     try {
       var currentPlatform = X.detectChatPlatform(location.hostname, location.pathname);
       if (currentPlatform) {
-        var items = currentPlatform === "tiktok" ? X.extractTikTokMessages(document) : X.extractDouyinMessages(document);
+        var items = currentPlatform === "bilibili" ? X.extractBilibiliMessages(document) : currentPlatform === "tiktok" ? X.extractTikTokMessages(document) : X.extractDouyinMessages(document);
         rememberRecent(items);
       }
       report = X.diagnosePage(document, {
         location: location,
-        enabled: typeof enabled !== "undefined" && enabled,
+        enabled: enabled,
         messages: recentMessages
       });
       if (currentPlatform && currentPlatform !== platform) report.captureInactive = true;
@@ -54,17 +65,9 @@
     return false;
   });
 
-  if (!platform) return;
-
-  var enabled = false;
-  var observer = null;
-  var deduper = X.createChatDeduper();
-  var primed = false;
-  var primeTimer = null;
-  var scanTimer = null;
-
   function extract() {
-    return platform === "tiktok" ? X.extractTikTokMessages(document) : X.extractDouyinMessages(document);
+    if (!platform) return [];
+    return platform === "bilibili" ? X.extractBilibiliMessages(document) : platform === "tiktok" ? X.extractTikTokMessages(document) : X.extractDouyinMessages(document);
   }
 
   function send(item) {
@@ -83,6 +86,11 @@
   }
 
   function scan(emitNew) {
+    if (capturePath !== location.pathname || currentHref !== location.href) {
+      checkNavigation();
+      return;
+    }
+    if (!platform || !X.detectChatPlatform(location.hostname, location.pathname)) return;
     var items = extract();
     rememberRecent(items);
     var now = Date.now();
@@ -93,6 +101,13 @@
         continue;
       }
       if (deduper.accept(item, now, item.node)) send(item);
+    }
+    if (platform === "bilibili" && (!primed || !emitNew)) {
+      var captured = new Set(items.map(function (item) { return item.node; }));
+      var initialRows = document.querySelectorAll(".chat-item.danmaku-item, [data-danmaku]");
+      for (var r = 0; r < initialRows.length; r++) {
+        if (!captured.has(initialRows[r])) deduper.markSeen(null, now, initialRows[r]);
+      }
     }
     if (!primed && items.length) primed = true;
   }
@@ -106,8 +121,24 @@
   }
 
   function start() {
-    if (observer || enabled) {
-      enabled = true;
+    platform = X.detectChatPlatform(location.hostname, location.pathname);
+    capturePath = location.pathname;
+    currentHref = location.href;
+    if (!platform) {
+      enabled = false;
+      return;
+    }
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+    if (primeTimer) {
+      clearTimeout(primeTimer);
+      primeTimer = null;
+    }
+    if (scanTimer) {
+      clearTimeout(scanTimer);
+      scanTimer = null;
     }
     enabled = true;
     primed = false;
@@ -122,11 +153,16 @@
     observer = new MutationObserver(function () {
       scheduleScan();
     });
-    observer.observe(document.documentElement || document.body, {
+    var observerOptions = {
       childList: true,
       subtree: true,
       characterData: true
-    });
+    };
+    if (platform === "bilibili") {
+      observerOptions.attributes = true;
+      observerOptions.attributeFilter = ["data-uid", "data-uname", "data-danmaku", "class"];
+    }
+    observer.observe(document.documentElement || document.body, observerOptions);
   }
 
   function stop() {
@@ -145,13 +181,52 @@
     }
   }
 
+  function checkNavigation() {
+    var nextPlatform = X.detectChatPlatform(location.hostname, location.pathname);
+    var locationChanged = location.pathname !== capturePath || location.href !== currentHref;
+    if (!nextPlatform) {
+      platform = null;
+      capturePath = location.pathname;
+      currentHref = location.href;
+      if (enabled) stop();
+      return;
+    }
+    if (nextPlatform !== platform || locationChanged) {
+      platform = nextPlatform;
+      capturePath = location.pathname;
+      currentHref = location.href;
+      if (chatEnabled) {
+        stop();
+        start();
+      }
+      return;
+    }
+    if (chatEnabled && !enabled) {
+      platform = nextPlatform;
+      start();
+    }
+  }
+
+  function startNavigationWatcher() {
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("popstate", checkNavigation);
+    }
+    if (!navTimer) {
+      navTimer = setInterval(checkNavigation, 1000);
+    }
+  }
+
   function apply(nextEnabled) {
-    if (nextEnabled) {
-      if (!enabled) start();
+    chatEnabled = !!nextEnabled;
+    if (chatEnabled) {
+      checkNavigation();
+      if (platform && !enabled) start();
     } else {
       stop();
     }
   }
+
+  startNavigationWatcher();
 
   chrome.storage.local.get({ chatEnabled: true }, function (stored) {
     apply(stored.chatEnabled !== false);

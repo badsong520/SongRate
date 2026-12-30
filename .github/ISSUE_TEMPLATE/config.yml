@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 下载与版本说明 / Downloads and release notes
+    url: https://github.com/badsong520/SongRate/releases
+    about: 查看最新版本、下载 Windows 便携包和 SHA256SUMS.txt / Latest builds, Windows portable zips and SHA256SUMS.txt
+  - name: 安全问题 / Security issue
+    url: https://github.com/badsong520/SongRate/blob/main/SECURITY.md
+    about: 安全或隐私问题请不要公开提交，按 SECURITY.md 私下报告 / Report security or privacy issues privately as described in SECURITY.md

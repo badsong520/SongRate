@@ -59,12 +59,28 @@ export function connectLive(onState: (state: LiveState) => void): () => void {
   let closed = false;
   let socket: WebSocket | null = null;
   let retry: number | null = null;
+  let watchdog: number | null = null;
+  let lastMessageAt = Date.now();
+
+  const clearWatchdog = () => {
+    if (watchdog !== null) {
+      window.clearInterval(watchdog);
+      watchdog = null;
+    }
+  };
 
   const open = () => {
     if (closed) return;
+    clearWatchdog();
     const protocol = location.protocol === "https:" ? "wss" : "ws";
-    socket = new WebSocket(`${protocol}://${location.host}/ws/live`);
-    socket.onmessage = (event) => {
+    const current = new WebSocket(`${protocol}://${location.host}/ws/live`);
+    socket = current;
+    lastMessageAt = Date.now();
+    current.onopen = () => {
+      lastMessageAt = Date.now();
+    };
+    current.onmessage = (event) => {
+      lastMessageAt = Date.now();
       try {
         const payload = JSON.parse(String(event.data)) as { type?: string; state?: LiveState };
         if (payload.state) onState(payload.state);
@@ -72,14 +88,22 @@ export function connectLive(onState: (state: LiveState) => void): () => void {
         // ignore
       }
     };
-    socket.onclose = () => {
+    current.onclose = () => {
+      clearWatchdog();
       if (!closed) retry = window.setTimeout(open, 1200);
     };
+    watchdog = window.setInterval(() => {
+      if (closed || socket !== current) return;
+      if (current.readyState === WebSocket.OPEN && Date.now() - lastMessageAt > 6000) {
+        current.close();
+      }
+    }, 2000);
   };
 
   open();
   return () => {
     closed = true;
+    clearWatchdog();
     if (retry) window.clearTimeout(retry);
     socket?.close();
   };

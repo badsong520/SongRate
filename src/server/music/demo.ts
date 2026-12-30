@@ -1,6 +1,5 @@
 import { lyricFromLrc } from "../../shared/lyrics.js";
 import type { AdapterStatus, PlaybackSnapshot, TrackInfo } from "../../shared/types.js";
-import { svgCoverDataUrl } from "./covers.js";
 import { DEMO_LYRICS } from "./demoLyrics.js";
 import type { MusicSource } from "./types.js";
 
@@ -22,7 +21,7 @@ function toTrack(index: number): TrackInfo {
     album: item.album,
     durationMs: item.durationMs,
     source: "demo",
-    coverUrl: item.noCover ? null : svgCoverDataUrl(item.title, item.artist, index),
+    coverUrl: null,
   };
 }
 

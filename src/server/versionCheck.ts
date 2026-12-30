@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+declare const __SONGRATE_BUILD_VERSION__: string | undefined;
+
 export const RELEASES_API = "https://api.github.com/repos/badsong520/SongRate/releases?per_page=30";
 export const RELEASES_PAGE = "https://github.com/badsong520/SongRate/releases";
 export const VERSION_CHECK_TIMEOUT_MS = 3500;
@@ -49,9 +51,24 @@ export function normalizeVersion(value: string): string {
   return value.trim().replace(/^v/i, "");
 }
 
+function releaseSupportsEdition(item: unknown, edition: "standard" | "minimal"): boolean {
+  if (!item || typeof item !== "object") return false;
+  const release = item as { tag_name?: unknown; draft?: unknown; assets?: unknown };
+  if (release.draft === true || typeof release.tag_name !== "string") return false;
+  const taggedMinimal = /(?:^|[-.+_])minimal(?:$|[-.+_])/i.test(release.tag_name);
+  const assets = Array.isArray(release.assets)
+    ? release.assets.map((asset) => asset && typeof asset === "object" ? (asset as { name?: unknown }).name : undefined)
+    : [];
+  const hasStandard = assets.includes("SongRate-win-x64.zip");
+  const hasMinimal = assets.includes("SongRate-Minimal-win-x64.zip");
+  if (edition === "minimal") return taggedMinimal || hasMinimal;
+  if (hasStandard) return true;
+  return !taggedMinimal && !hasMinimal;
+}
+
 /**
- * Pick the highest non-draft release (pre-releases included, since SongRate ships demo pre-releases).
- * Minimal Edition prefers releases tagged "-minimal-"; only when none exist does it fall back to the latest release.
+ * Pick the highest non-draft release available for the Minimal Edition.
+ * Set preferMinimal to false only to compare all releases without edition filtering.
  */
 export function pickLatestRelease(
   releases: unknown,
@@ -59,14 +76,10 @@ export function pickLatestRelease(
 ): { version: string; url: string } | null {
   if (!Array.isArray(releases)) return null;
   if (options?.preferMinimal !== false) {
-    const minimal = releases.filter(
-      (item) =>
-        item &&
-        typeof item === "object" &&
-        typeof (item as { tag_name?: unknown }).tag_name === "string" &&
-        /-minimal-/i.test((item as { tag_name: string }).tag_name),
+    return pickLatestRelease(
+      releases.filter((item) => releaseSupportsEdition(item, "minimal")),
+      { preferMinimal: false },
     );
-    if (minimal.length > 0) return pickLatestRelease(minimal, { preferMinimal: false });
   }
   let best: { version: string; url: string } | null = null;
   for (const item of releases) {
@@ -102,7 +115,10 @@ export function readLocalVersion(): string {
       // Try the next candidate.
     }
   }
-  return "0.2.0-minimal-demo";
+  if (typeof __SONGRATE_BUILD_VERSION__ === "string" && parseVersion(__SONGRATE_BUILD_VERSION__)) {
+    return __SONGRATE_BUILD_VERSION__;
+  }
+  return "1.0.0-minimal-release";
 }
 
 export type FetchLike = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{

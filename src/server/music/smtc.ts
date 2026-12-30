@@ -275,6 +275,7 @@ export class SmtcMusicSource implements MusicSource {
     detail: "Idle",
   };
   private timer: NodeJS.Timeout | null = null;
+  private polling = false;
   private missingSince: number | null = null;
   /** Tolerate brief media-session dropouts (e.g. player switching sessions) before treating the track as gone. */
   private readonly dropoutGraceMs = 3000;
@@ -294,10 +295,11 @@ export class SmtcMusicSource implements MusicSource {
       status: "connecting",
       detail: process.platform,
     };
-    void this.poll();
+    if (this.timer) clearInterval(this.timer);
     this.timer = setInterval(() => {
       void this.poll();
     }, 1000);
+    void this.poll();
   }
 
   stop(): void {
@@ -317,6 +319,8 @@ export class SmtcMusicSource implements MusicSource {
   }
 
   private async poll(): Promise<void> {
+    if (this.polling) return;
+    this.polling = true;
     try {
       if (process.platform === "win32") {
         await this.pollWindows();
@@ -330,9 +334,13 @@ export class SmtcMusicSource implements MusicSource {
         await this.pollMac();
         return;
       }
+      if (!this.timer) return;
       this.fail("Unsupported platform");
     } catch (error) {
+      if (!this.timer) return;
       this.fail(error instanceof Error ? error.message : String(error));
+    } finally {
+      this.polling = false;
     }
   }
 
@@ -381,6 +389,7 @@ export class SmtcMusicSource implements MusicSource {
         ["metadata", "--format", "{{title}}\t{{artist}}\t{{album}}\t{{mpris:length}}\t{{status}}"],
         { timeout: 2000 },
       );
+      if (!this.timer) return;
       const [title, artist, album, length, status] = stdout.trim().split("\t");
       if (!title) {
         this.apply(null, "none", 0);
@@ -417,6 +426,15 @@ export class SmtcMusicSource implements MusicSource {
     positionMs: number,
   ): void {
     const now = this.now();
+    if (!track && this.snapshot.track && this.snapshot.state === "paused") {
+      const duration = this.snapshot.track.durationMs || 0;
+      const nearEnd = duration > 0 && this.snapshot.positionMs >= duration - 3000;
+      if (!nearEnd) {
+        // Paused mid-song: some players drop the media session while paused.
+        // Keep the paused track (and its rating) until it resumes or a different song appears.
+        return;
+      }
+    }
     if (!track && this.snapshot.track) {
       if (this.missingSince === null) this.missingSince = now;
       if (now - this.missingSince < this.dropoutGraceMs) {

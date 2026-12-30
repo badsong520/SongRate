@@ -1,0 +1,147 @@
+name: 问题反馈 / Bug report
+description: 报告 SongRate 标准版或极简版的问题 / Report a problem with SongRate Standard or Minimal
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量填写下面的信息，并附上导出的运行日志，这样更容易定位问题。
+        Thanks for the report! Please fill in what you can and attach the exported runtime log.
+
+        **导出运行日志 / Export the runtime log**：打开控制台 → 右上角「使用说明」→「常见问题排查」下方「导出运行日志」，得到 `songrate-runtime.log`。也可以直接使用程序文件夹里的 `data/logs/songrate-runtime.log`。
+        Open the dashboard → "使用说明 / User guide" → "导出运行日志 / Export runtime log".
+
+        日志不包含 Cookie、密码、SESSDATA 或 API Key，但可能包含观众昵称和弹幕内容，上传前请先检查。
+        The log contains no cookies, passwords, SESSDATA or API keys, but may contain viewer nicknames and chat. Please review it before uploading.
+  - type: dropdown
+    id: edition
+    attributes:
+      label: 版本类型 / Edition
+      options:
+        - 标准版 Standard（main，SongRate-win-x64.zip）
+        - 极简版 Minimal（minimal，SongRate-Minimal-win-x64.zip）
+        - 不确定 / Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本号 / Version
+      description: 例如 v1.0.0-minimal-release 或 v1.0.0。控制台左上角或下载的 Release 页面可以看到。/ e.g. v1.0.0-minimal-release or v1.0.0.
+      placeholder: v1.0.0-minimal-release
+    validations:
+      required: true
+  - type: input
+    id: extension-version
+    attributes:
+      label: Companion 扩展版本 / Companion extension version
+      description: 如果用了浏览器扩展，请填写扩展管理页显示的版本，例如 0.3.0；没用可留空。/ If you use the browser extension, e.g. 0.3.0.
+    validations:
+      required: false
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统 / Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS
+        - Linux
+        - 其他 / Other
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: 运行方式 / How you run it
+      options:
+        - Windows 便携包 / Windows portable zip
+        - 从源码运行 / From source (npm)
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 直播平台 / Live platform
+      multiple: true
+      options:
+        - Twitch
+        - 哔哩哔哩 Bilibili
+        - 抖音 Douyin
+        - TikTok
+        - 其他 / 外部推送 Other / external ingest
+        - 与平台无关 / Not platform related
+    validations:
+      required: true
+  - type: dropdown
+    id: chat-source
+    attributes:
+      label: 弹幕接入方式 / Chat connection
+      multiple: true
+      options:
+        - 内置连接 / Built-in connection
+        - SongRate Companion 浏览器扩展 / browser extension
+        - 抖音本机桥接 / Douyin local bridge
+        - 外部推送 / External ingest
+        - 不适用 / Not applicable
+    validations:
+      required: false
+  - type: dropdown
+    id: music-source
+    attributes:
+      label: 音乐来源 / Music source
+      multiple: true
+      options:
+        - 自动 / Auto
+        - Windows 系统媒体 / SMTC
+        - Now Playing
+        - 网页播放器 / Web player
+        - Companion 扩展 / Companion extension
+        - 不适用 / Not applicable
+    validations:
+      required: false
+  - type: input
+    id: obs
+    attributes:
+      label: OBS 或直播软件及版本 / OBS or streaming software and version
+      placeholder: OBS Studio 31.x
+    validations:
+      required: false
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么 / What happened
+      description: 请描述你看到的现象，以及你原本期待的结果。/ Describe what you saw and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: 运行日志 / Runtime log
+      description: 把 songrate-runtime.log 拖到这里，或粘贴相关片段。/ Drag songrate-runtime.log here, or paste the relevant lines.
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图或录屏 / Screenshots or recordings
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私确认 / Privacy check
+      options:
+        - label: 我已检查上传的日志和截图，其中没有 SESSDATA、API Key、Cookie 或密码。/ I checked that uploaded logs and screenshots contain no SESSDATA, API keys, cookies or passwords.
+          required: true

@@ -96,6 +96,7 @@ http://127.0.0.1:8787/overlay?ratingIndicator=rocket&ratingStyle=line-glass&cove
 ## 五、作者署名 / Credits
 
 1. **果冻殿下** (`@badsong520`)
-2. **Grok Bot**
-3. **编程助手（Grok Build）**
-4. **视觉设计**
+2. **歪比**（测试者 / Tester）
+3. **Grok Bot**
+4. **编程助手（Grok Build）**
+5. **视觉设计**

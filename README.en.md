@@ -1,34 +1,47 @@
 # SongRate Minimal Edition
 
-> ⚠️ **Demo 2 测试版 / Demo 2 Pre-release (`v0.2.0-minimal-demo`)**: Early preview build for testing and feedback.
+![Release v1.0.0-minimal-release](https://img.shields.io/badge/Release-v1.0.0--minimal--release-brightgreen)
+![License: MIT](https://img.shields.io/badge/License-MIT-blue)
+![Windows x64](https://img.shields.io/badge/Windows-x64%20portable-informational)
 
-**SongRate Minimal Edition** distills live song rating into **one unified, low-intrusion OBS widget** with zero leaderboard clutter:
+[中文](README.md) · [Changelog](CHANGELOG.md) · [Standard Edition (Full Features)](https://github.com/badsong520/SongRate) · [Download](https://github.com/badsong520/SongRate/releases)
 
-- **One Morphing Rail (Playback Progress ↔ Live Rating)**:
-  - Quietly tracks live song playback progress (`1.5px` neutral silver rail + muted timestamp).
-  - The instant any viewer sends a `1–10` score during a song, the rail smoothly expands to `2.5px` with an ice-mint → pure white luminance glow, fades in the live average & vote count, and glides the **white dot** or **21px horizontal rocket 🚀** smoothly from the current playback position to `score / 10`.
-  - After **7 seconds** with no new votes, the score fades out and the indicator glides seamlessly back to live playback progress.
-- **All Essential Toggles Kept**: Vote bubbles, album cover, spinning cover, synced lyrics (auto-hides cleanly when unavailable), song title & artist (with clipped long-title marquee), dot vs 21px rocket, and bare vs glass rail.
-- **Single-Screen Dashboard + AI Self-Operation**:
-  - Single auto-detect live room URL input (Bilibili / Douyin / Twitch / TikTok).
-  - Auto-only music detection + one-click web player bridge script + automatic LRCLIB synced lyrics.
-  - Built-in 3-second chat self-check and full AI operation docs (`AI_SETUP.md`, `llms.txt`).
+A **lightweight audience song-rating OBS overlay** built for gaming and chatting streams: one compact bottom widget that smoothly morphs between Now Playing and live scores — **no leaderboard, no flashy high-score effects**, completely unobtrusive. Everything runs locally on your PC.
 
-## Quick Start
+<p align="center">
+  <img src="docs/images/vinyl-classic-obsidian.png" alt="SongRate default vinyl cover: Classic Obsidian" width="180">
+</p>
 
-```bash
-npm install
-npm run build
-npm start
-```
+## Quick Start (Windows Portable)
 
-- Dashboard: `http://127.0.0.1:8787/dashboard`
-- OBS Browser Source (`1920×1080`): `http://127.0.0.1:8787/overlay`
-- AI Agent Setup: see [AI_SETUP.md](./AI_SETUP.md) & [llms.txt](./llms.txt)
+1. Download **`SongRate-Minimal-win-x64.zip`** from [Releases](https://github.com/badsong520/SongRate/releases) and **Extract All** to a local folder.
+2. Double-click **`Start-SongRate-Minimal.bat`** (or `SongRate-Minimal.exe` directly — no Node.js required) and minimize the console window.
+3. Open [`http://127.0.0.1:8787/dashboard`](http://127.0.0.1:8787/dashboard), paste any live room URL (Bilibili / Douyin / Twitch / TikTok), and click Connect.
+4. Add an OBS Browser Source at **`http://127.0.0.1:8787/overlay`** (`1920 × 1080`).
 
-## Credits
+> Want full leaderboards, multi-widget layouts, or rich style controls? Use [**SongRate Standard Edition (`main` branch)**](https://github.com/badsong520/SongRate).
+
+## Key Notes
+
+- **Scoring**: Accepts strictly standalone `1`–`10` chat messages by default (optional `.5` decimals or prefix mode like `#8` / `8分`); numbers inside sentences are ignored. Includes a default 5 s track-switch cooldown (0–15 s).
+- **Music Sources**: Windows SMTC, Now Playing, web players (via Companion extension), or manual entry. Clean idle state shows the Classic Obsidian vinyl and `0:00 / 0:00`.
+- **Companion Extension (v0.3.0)**: Load the bundled `extension\` folder in Chrome/Edge Developer Mode to forward **Bilibili (real UID, no cookies), Douyin, and TikTok** web chat and sync web music/lyrics. See [extension/README.md](extension/README.md).
+- **Windows SmartScreen & Checksum**: The portable binary is unsigned. If SmartScreen appears after downloading from official Releases, click *More info → Run anyway*. Verify with `Get-FileHash .\SongRate-Minimal-win-x64.zip -Algorithm SHA256` against `SHA256SUMS.txt`.
+- **Troubleshooting**: Export `songrate-runtime.log` from the dashboard guide and attach it to [GitHub Issues](https://github.com/badsong520/SongRate/issues/new/choose) (contains no cookies/passwords/API keys, though viewer names and chat may appear).
+
+## Run from Source / AI Setup
+
+Requires Node.js 20+: `npm install && npm run build && npm start` (Windows zip: `npm run build:win`).
+For AI-assisted setup, see [AI_SETUP.md](AI_SETUP.md) and [llms.txt](llms.txt).
+
+## License
+
+[MIT](LICENSE) · Third-party notices in [NOTICE](NOTICE).
+
+## Authors / Credits
 
 1. **果冻殿下** (`@badsong520`)
-2. **Grok Bot**
-3. **编程助手（Grok Build）**
-4. **视觉设计**
+2. **歪比**（测试者 / Tester）
+3. **Grok Bot**
+4. **编程助手（Grok Build）**
+5. **视觉设计**

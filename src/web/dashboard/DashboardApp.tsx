@@ -573,6 +573,29 @@ export function DashboardApp() {
                 />
                 <label className="mini-advanced-field">
                   <span className="mini-switch-label">
+                    {isZh ? "切歌防串分冷却（秒，0 = 关闭）" : "Track-switch cooldown (seconds, 0 = off)"}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={15}
+                    step={1}
+                    value={state.settings.rating.switchCooldownSec ?? 5}
+                    onChange={(event) => {
+                      const next = Number(event.target.value);
+                      if (Number.isFinite(next)) {
+                        void saveAdvanced({ rating: { switchCooldownSec: Math.min(15, Math.max(0, Math.round(next))) } });
+                      }
+                    }}
+                  />
+                  <span className="mini-switch-hint">
+                    {isZh
+                      ? "新歌开始后的前几秒不收打分，避免直播延迟让上一首歌的票串到新歌。手动开始评分不受影响。"
+                      : "Votes in the first seconds after a new song starts are ignored, so delayed votes for the previous song do not bleed in. Manual start is not affected."}
+                  </span>
+                </label>
+                <label className="mini-advanced-field">
+                  <span className="mini-switch-label">
                     {isZh ? "可选 B 站 SESSDATA（风控时补填）" : "Optional Bilibili SESSDATA (for risk control)"}
                   </span>
                   <span className="mini-advanced-sess">

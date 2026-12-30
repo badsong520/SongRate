@@ -58,7 +58,7 @@
     if (!message) return null;
     var username = String(payload.username || "").trim() || "viewer";
     var userId = String(payload.userId || username).trim() || username;
-    var platform = payload.platform === "tiktok" ? "tiktok" : payload.platform === "douyin" ? "douyin" : "";
+    var platform = payload.platform === "tiktok" || payload.platform === "douyin" || payload.platform === "bilibili" ? payload.platform : "";
     if (!platform) return null;
     return {
       platform: platform,
