@@ -228,7 +228,11 @@ describe("prefix scoring mode", () => {
 
 describe("port fallback", () => {
   it("moves to the next port when the requested port is taken by another program", async () => {
-    const blocker = createServer();
+    // Respond as another program so the duplicate-launch probe finishes immediately.
+    const blocker = createServer((_req, res) => {
+      res.writeHead(404, { Connection: "close" });
+      res.end("another program");
+    });
     await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", () => resolve()));
     const addr = blocker.address();
     const taken = typeof addr === "object" && addr ? addr.port : 0;
@@ -244,7 +248,9 @@ describe("port fallback", () => {
         await app.close();
       }
     } finally {
-      await new Promise<void>((resolve) => blocker.close(() => resolve()));
+      const closed = new Promise<void>((resolve) => blocker.close(() => resolve()));
+      blocker.closeAllConnections();
+      await closed;
       rmSync(dir, { recursive: true, force: true });
     }
   });
