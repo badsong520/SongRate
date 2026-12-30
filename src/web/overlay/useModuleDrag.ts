@@ -77,6 +77,8 @@ export function useModuleDrag(options: {
   persistPositions?: boolean;
   scales?: Partial<Record<OverlayModuleId, number>>;
   onActivate?: (id: OverlayModuleId) => void;
+  /** Measured, unscaled leaderboard card height so the default stack reserves its real size. */
+  leaderboardHeight?: number;
 }) {
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === "undefined" ? 1280 : window.innerWidth,
@@ -103,6 +105,7 @@ export function useModuleDrag(options: {
     viewportHeight: viewport.height,
     scale: options.scale,
     scales: options.scales,
+    boardHeight: options.leaderboardHeight,
   });
   const effectiveScale = options.scale * fitScale;
 
@@ -127,6 +130,7 @@ export function useModuleDrag(options: {
     viewportHeight: viewport.height,
     scale: effectiveScale,
     scales: options.scales,
+    boardHeight: options.leaderboardHeight,
   });
   layoutRef.current = layout;
 
@@ -233,7 +237,7 @@ export function useModuleDrag(options: {
   useEffect(() => {
     if (dragRef.current) return;
     syncFromPlacements(placementsRef.current, false);
-  }, [viewport.width, viewport.height, options.position, options.coverVisible, effectiveScale, layout.nowPlaying.x, layout.rating.y]);
+  }, [viewport.width, viewport.height, options.position, options.coverVisible, effectiveScale, layout.nowPlaying.x, layout.rating.y, layout.leaderboard.height]);
 
   useEffect(() => {
     if (!options.saved || dragRef.current) return;

@@ -1,17 +1,24 @@
 # SongRate 标准版（Standard Edition）
 
-![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-brightgreen)
+![Release v1.1.0](https://img.shields.io/badge/Release-v1.1.0-brightgreen)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 ![Windows x64](https://img.shields.io/badge/Windows-x64%20portable-informational)
 
 [English](README.en.md) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/badsong520/SongRate/issues/new/choose) · [下载](https://github.com/badsong520/SongRate/releases)
 
-SongRate 是给主播用的**多平台直播观众打分挂件**：自动识别正在播放的歌曲，观众在弹幕里发 `1`–`10` 分，结果实时显示在 OBS 透明叠加层上。所有数据只在你自己的电脑上处理。
+本地运行的 OBS 浏览器源实时评歌挂件。观众在弹幕里给正在播放的歌打 `1`–`10` 分，分数显示在直播画面上。MIT 开源。
 
 <p align="center">
-  <img src="docs/images/vinyl-classic-obsidian.png" alt="SongRate 默认黑胶封面：经典黑曜" width="220">
+  <img src="docs/preview-standard-overlay.png" alt="SongRate 标准版挂件：正在播放与本场榜单" width="960">
 </p>
-<p align="center"><sub>默认黑胶封面「经典黑曜」：歌曲没有封面、封面加载失败，或还没连上音乐时显示。</sub></p>
+<p align="center"><sub>OBS 挂件实机画面：正在播放，以及本场榜单。</sub></p>
+
+<p align="center">
+  <img src="docs/preview-standard-dashboard.png" alt="SongRate 标准版控制台" width="960">
+</p>
+<p align="center"><sub>控制台实机画面：左侧预览，右侧画面设置。</sub></p>
+
+> **Windows 免安装**：到 [Latest Release](https://github.com/badsong520/SongRate/releases/latest) 下载 `SongRate-win-x64.zip`，右键「全部解压缩」后运行 `Start-SongRate.bat`。不用安装 Node.js。程序没有代码签名，第一次运行可能弹出 SmartScreen「Windows 已保护你的电脑」。确认文件来自本仓库 Releases 后，点「更多信息」→「仍要运行」。也可以用 `Get-FileHash .\SongRate-win-x64.zip -Algorithm SHA256` 对照该版本附件 `SHA256SUMS.txt`。
 
 ## 两个版本怎么选
 
@@ -26,6 +33,8 @@ SongRate 是给主播用的**多平台直播观众打分挂件**：自动识别�
 | 下载 | `SongRate-win-x64.zip` | `SongRate-Minimal-win-x64.zip` |
 
 两个版本共用同一套打分规则、音乐识别、浏览器扩展和日志导出。
+
+支持的弹幕平台：Twitch（免登录）、哔哩哔哩、抖音、TikTok。打分记录存在本机。同步歌词来自 [LRCLIB](https://lrclib.net)。
 
 ## 快速开始（Windows 免安装）
 
@@ -79,7 +88,7 @@ npm run build:win   # 生成 release/SongRate-win-x64.zip
 
 | 设置 | 默认 | 含义 |
 | --- | --- | --- |
-| 评分时机 | `after-song` | `after-song` 播完后开评；`during-song` 播歌中可评 |
+| 评分时机 | `during-song` | `after-song` 播完后开评；`during-song` 播歌中可评 |
 | 打分触发方式 | 整条是数字 | 可改为「带标记才算」 |
 | 切歌防串分冷却 | 5 秒 | 新歌开始后暂不收分的时间 |
 | 评分窗口 | 60 秒 | `after-song` 模式下切歌后上一首的评分时间 |

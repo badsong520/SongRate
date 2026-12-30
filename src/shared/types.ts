@@ -99,7 +99,7 @@ export interface RatingSettings {
   overlapPolicy: OverlapPolicy;
   settlementDurationSec: number;
   finalDisplaySec: number;
-  /** "during-song": viewers may rate while the song plays; "after-song" (default): rate after the song ends. */
+  /** "during-song": viewers may rate while the song plays; "after-song": rate after the song ends. "during-song" is the default. */
   ratingTimingMode?: RatingTimingMode;
   /** "any-number" (default) or "prefix" (anti-accidental: require #, 分, 评分/打分 or score). */
   scoreTriggerMode?: ScoreTriggerMode;
@@ -137,6 +137,8 @@ export interface OverlaySettings {
   showLyrics: boolean;
   marquee: boolean;
   marqueeSpeed: number;
+  /** Temporary bright-scene fallback. Does not change the saved card opacity. */
+  brightSceneFallback?: boolean;
   modulePositions: OverlayModulePositions;
   appearance: OverlayAppearance;
 }
@@ -271,7 +273,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     overlapPolicy: "finalize",
     settlementDurationSec: 30,
     finalDisplaySec: 30,
-    ratingTimingMode: "after-song",
+    ratingTimingMode: "during-song",
     scoreTriggerMode: "any-number",
     switchCooldownSec: 5,
   },

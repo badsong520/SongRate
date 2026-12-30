@@ -52,14 +52,21 @@ function settings(overrides: Partial<TimedRatingSettings> = {}): TimedRatingSett
   };
 }
 
+/** Settings saved before ratingTimingMode existed, explicitly choosing the legacy after-song behaviour. */
 function legacySettings(overrides: Partial<TimedRatingSettings> = {}): TimedRatingSettings {
-  const result = settings(overrides);
-  if (!("ratingTimingMode" in overrides)) delete result.ratingTimingMode;
+  return settings({ ratingTimingMode: "after-song", ...overrides });
+}
+
+function unsetTimingSettings(): TimedRatingSettings {
+  const result = settings();
+  delete result.ratingTimingMode;
   return result;
 }
 
 describe("live in-song rating", () => {
-  it("defaults to after-song and exports timing mode resolution", () => {
+  it("defaults to during-song and exports timing mode resolution", () => {
+    expect(getRatingTimingMode(unsetTimingSettings())).toBe("during-song");
+    expect(getRatingTimingMode(DEFAULT_SETTINGS)).toBe("during-song");
     expect(getRatingTimingMode(legacySettings())).toBe("after-song");
     expect(getRatingTimingMode(settings())).toBe("during-song");
     expect(getRatingTimingMode({ rating: settings() })).toBe("during-song");
@@ -356,8 +363,8 @@ describe("live in-song rating", () => {
 });
 
 describe.each([
-  ["unset", legacySettings()],
-  ["explicit after-song", settings({ ratingTimingMode: "after-song" })],
+  ["explicit after-song", legacySettings()],
+  ["explicit after-song setting", settings({ ratingTimingMode: "after-song" })],
 ] as const)("after-song compatibility (%s)", (_name, config) => {
   it("waits until the song ends and uses the fixed rating duration", () => {
     const engine = new RatingEngine(config);

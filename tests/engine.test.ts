@@ -30,7 +30,7 @@ function vote(userId: string, message: string, timestamp: number): ChatEvent {
 
 describe("RatingEngine", () => {
   it("opens a rating window after a qualified track change", () => {
-    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, minPlayDurationSec: 15, ratingDurationSec: 60 });
+    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" as const, minPlayDurationSec: 15, ratingDurationSec: 60 });
     const a = track("a", "Song A");
     const b = track("b", "Song B");
     engine.observePlayback(playing(a, 0), 0);
@@ -42,7 +42,7 @@ describe("RatingEngine", () => {
   });
 
   it("skips rating when the song was played too briefly", () => {
-    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, minPlayDurationSec: 15 });
+    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" as const, minPlayDurationSec: 15 });
     engine.observePlayback(playing(track("a", "Song A"), 0), 0);
     engine.observePlayback(playing(track("a", "Song A"), 5_000), 5_000);
     engine.observePlayback(playing(track("b", "Song B"), 5_000), 5_000);
@@ -50,7 +50,7 @@ describe("RatingEngine", () => {
   });
 
   it("keeps each viewer's latest score", () => {
-    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, minPlayDurationSec: 0, dedupeMode: "latest" });
+    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" as const, minPlayDurationSec: 0, dedupeMode: "latest" });
     engine.observePlayback(playing(track("a", "Song A"), 0), 0);
     engine.observePlayback(playing(track("b", "Song B"), 1_000), 1_000);
     engine.ingestChat(vote("u1", "6", 1_100), 1_100);
@@ -63,7 +63,7 @@ describe("RatingEngine", () => {
 
   it("locks the score when the timer expires and ranks the leaderboard", () => {
     const engine = new RatingEngine({
-      ...DEFAULT_SETTINGS.rating,
+      ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" as const,
       minPlayDurationSec: 0,
       ratingDurationSec: 60,
       settlementDurationSec: 30,
@@ -87,7 +87,7 @@ describe("RatingEngine", () => {
 
   it("moves from rating to settlement to docked using settlementDurationSec", () => {
     const engine = new RatingEngine({
-      ...DEFAULT_SETTINGS.rating,
+      ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" as const,
       minPlayDurationSec: 0,
       ratingDurationSec: 10,
       settlementDurationSec: 5,
@@ -110,7 +110,7 @@ describe("RatingEngine", () => {
 
   it("finalizes an active window when tracks overlap", () => {
     const engine = new RatingEngine({
-      ...DEFAULT_SETTINGS.rating,
+      ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" as const,
       minPlayDurationSec: 0,
       overlapPolicy: "finalize",
       ratingDurationSec: 60,
@@ -126,7 +126,7 @@ describe("RatingEngine", () => {
   });
 
   it("does not treat a duration-only metadata refresh as a track change", () => {
-    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, minPlayDurationSec: 0 });
+    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" as const, minPlayDurationSec: 0 });
     const first = { ...track("np-1", "Song A"), durationMs: 300000, source: "now-playing" };
     const refreshed = { ...first, durationMs: 246000 };
     engine.observePlayback(playing(first, 0), 0);
@@ -136,7 +136,7 @@ describe("RatingEngine", () => {
 
   it("rates two consecutive songs and ranks both on the leaderboard", () => {
     const engine = new RatingEngine({
-      ...DEFAULT_SETTINGS.rating,
+      ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" as const,
       minPlayDurationSec: 0,
       ratingDurationSec: 60,
       settlementDurationSec: 30,
@@ -172,7 +172,7 @@ describe("RatingEngine", () => {
   });
 
   it("can trigger and skip rating manually", () => {
-    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, minPlayDurationSec: 30 });
+    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" as const, minPlayDurationSec: 30 });
     engine.observePlayback(playing(track("a", "Song A"), 0), 0);
     expect(engine.triggerRating(1_000)).toBe(true);
     expect(engine.snapshot(1_000).phase).toBe("rating");
@@ -183,7 +183,7 @@ describe("RatingEngine", () => {
 
   it("quietly hides a finished rating with zero votes", () => {
     const engine = new RatingEngine({
-      ...DEFAULT_SETTINGS.rating,
+      ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" as const,
       minPlayDurationSec: 0,
       ratingDurationSec: 60,
       settlementDurationSec: 30,
@@ -197,7 +197,7 @@ describe("RatingEngine", () => {
   });
 
   it("counts anonymous Bilibili viewers separately when uid is 0", () => {
-    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, minPlayDurationSec: 0, dedupeMode: "latest" });
+    const engine = new RatingEngine({ ...DEFAULT_SETTINGS.rating, ratingTimingMode: "after-song" as const, minPlayDurationSec: 0, dedupeMode: "latest" });
     engine.observePlayback(playing(track("a", "Song A"), 0), 0);
     engine.observePlayback(playing(track("b", "Song B"), 1_000), 1_000);
     engine.ingestChat({ platform: "bilibili", userId: "0", username: "甲***", message: "8", timestamp: 1_100 }, 1_100);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_APPEARANCE, moduleScale, normalizeAppearance } from "../../shared/appearance";
 import { resolveDistributionMode } from "../../shared/distribution";
 import { htmlLang, resolveLanguage } from "../../shared/language";
@@ -18,6 +18,8 @@ import { RollingScore } from "./RollingScore";
 import { VoteBubble } from "./VoteBubble";
 import { LineRating } from "./LineRating";
 import { VINYL_COVER_DATA_URL, coverOrVinyl } from "../../shared/vinylCover";
+import { ConnectionHint } from "./ConnectionHint";
+import { useBatchedRating } from "./useBatchedRating";
 
 const CHIP_GAP_MS = 1000;
 const MAX_ONSCREEN_BUBBLES = 8;
@@ -164,9 +166,11 @@ export function OverlayApp() {
     distribution: LiveState["leaderboard"][number]["distribution"];
   } | null>(null);
 
+  const [linkDown, setLinkDown] = useState(false);
+
   useEffect(() => {
     void fetchState().then(setState).catch(() => undefined);
-    return connectLive(setState);
+    return connectLive(setState, { onLink: (connected) => setLinkDown(!connected) });
   }, []);
 
   const settings = state?.settings.overlay;
@@ -259,11 +263,33 @@ export function OverlayApp() {
   const ratingExpanded = Boolean(showRating && (phase === "rating" || phase === "settlement"));
   const distribution = liveRating?.distribution ?? liveFinal?.distribution ?? heldRating.current?.distribution ?? [];
   const ratingCoverVisible = Boolean(showCover && ratingTrack);
-  const liveAverage = liveRating?.average ?? liveFinal?.average ?? heldRating.current?.average ?? null;
-  const liveVotes = liveRating?.voterCount ?? liveFinal?.voterCount ?? heldRating.current?.voterCount ?? 0;
+  const rawAverage = liveRating?.average ?? liveFinal?.average ?? heldRating.current?.average ?? null;
+  const rawVotes = liveRating?.voterCount ?? liveFinal?.voterCount ?? heldRating.current?.voterCount ?? 0;
+  const ratingSongId = liveRating?.sessionId ?? liveFinal?.sessionId ?? ratingTrack?.id ?? "held";
+  const batchedRating = useBatchedRating(ratingSongId, rawAverage, rawVotes);
+  const liveVotes = batchedRating.votes;
+  // Never show 0.0 when there are no votes.
+  const liveAverage = liveVotes > 0 ? batchedRating.average : null;
   const displayRatingTrack = ratingTrack;
   const boardEntries = (state?.leaderboard ?? []).slice(0, leaderboardMaxItems);
   const boardVisible = Boolean(showLeaderboard && state?.leaderboardVisible);
+  // The leaderboard card sizes itself to its content (fitHeight); reserve its real rendered
+  // height so 6-10 row boards or wrapped titles are never pushed past the canvas bottom.
+  const [boardCardHeight, setBoardCardHeight] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!showLeaderboard) return;
+    const shell = document.querySelector<HTMLElement>(".board-anchor .morph-shell");
+    if (!shell) return;
+    const measure = () => {
+      const height = shell.offsetHeight;
+      if (height > 0) setBoardCardHeight((current) => (current === height ? current : height));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, [showLeaderboard, boardEntries.length]);
   const [peek, setPeek] = useState<Record<OverlayModuleId, boolean>>({
     nowPlaying: false,
     rating: false,
@@ -271,6 +297,7 @@ export function OverlayApp() {
   });
   const moduleDrag = useModuleDrag({
     position,
+    leaderboardHeight: boardCardHeight,
     coverVisible: coverVisible || idleNowPlaying,
     scale: scale * (previewMode ? PREVIEW_MODULE_SCALE : 1) * appearance.scaleAll,
     scales: {
@@ -411,6 +438,7 @@ export function OverlayApp() {
   return (
     <div
       className={`overlay-root style-${style} ${previewBg ? "preview-bg" : ""} ${darkBg ? "dark-bg" : ""} ${gridBg ? "grid-bg" : ""} ${previewMode ? "preview-mode" : ""}`}
+      data-scene={params.get("scene") === "bright" || settings?.brightSceneFallback === true ? "bright" : undefined}
       style={{
         ["--cover-accent" as string]: accent,
         ["--accent" as string]: appearance.accent,
@@ -493,7 +521,10 @@ export function OverlayApp() {
         )}
         </div>
 
-        {showRating && (
+        {/* Idle / not rating: the collapsed edge handle would sit as an isolated vertical strip
+            between Now Playing and the leaderboard, so the rating module is not rendered at all.
+            It appears as soon as a rating round (or settlement) is active, or the user peeks it. */}
+        {showRating && (ratingOpen || ratingPhaseActive || peek.rating) && (
           <div
             className={`rating-anchor module-anchor ${moduleDrag.draggingId === "rating" ? "is-dragging" : ""}`}
             ref={(node) => moduleDrag.setAnchor("rating", node)}
@@ -603,7 +634,8 @@ export function OverlayApp() {
           </div>
         )}
 
-        {showLeaderboard && (
+        {/* Hidden leaderboard: don't leave the collapsed edge handle as an isolated vertical strip. */}
+        {showLeaderboard && (boardOpen || moduleDrag.collapsedFor("leaderboard") || peek.leaderboard) && (
           <div
             className={`board-anchor module-anchor ${moduleDrag.draggingId === "leaderboard" ? "is-dragging" : ""}`}
             ref={(node) => moduleDrag.setAnchor("leaderboard", node)}
@@ -624,10 +656,13 @@ export function OverlayApp() {
             emptyLabel={copy.noBoard}
             marquee={marquee}
             marqueeSpeed={marqueeSpeed}
+            votesLabel={copy.votes}
+            language={language}
           />
           </div>
         )}
       </div>
+      <ConnectionHint down={linkDown} language={language} />
     </div>
   );
 }

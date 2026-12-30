@@ -1,0 +1,130 @@
+/* ============================================================================
+   SongRate · edge states v7 (六大边界状态规范 v7)
+   Loaded last. Does not change default widget sizes or the saved scale controls.
+   ============================================================================ */
+
+/* ---- State 2: long title. Static when it fits; feathered slow marquee only on overflow. ---- */
+.marquee {
+  --fade-l: 0px;
+  --fade-r: 0px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.marquee-sizer { display: none; }
+.marquee-inner {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+  width: max-content;
+  max-width: none;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+.marquee[data-overflow="true"] {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+/* Title column never runs under the fixed-width tabular score column. */
+.rating-copy .marquee,
+.now-meta .marquee,
+.lbv1-meta .marquee,
+.sr-mini-title-row .marquee {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.score-block,
+.lbv1-scorebox,
+.sr-readout,
+.sr-readout-slot {
+  flex-shrink: 0;
+}
+
+/* ---- State 3: fixed-width tabular numerals ---- */
+.score-block .score,
+.score-block .voters,
+.lbv1-score,
+.lbv1-votes,
+.sr-readout-score,
+.sr-readout-votes,
+.sr-readout-score-num,
+.sr-readout-votes-num,
+.rolling-score {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.score-block .score { min-width: 3.2ch; justify-content: flex-end; }
+.score-block .voters { min-width: 5ch; }
+
+/* ---- State 3: glow ceiling (near .56 / far .32; track near .32 / far .18). No per-vote stacking. ---- */
+.sr-line .sr-track-fill,
+.sr-mini-track .sr-mini-fill {
+  box-shadow:
+    0 0 calc(2px + 2px * var(--lum, 0)) color-mix(in srgb, var(--sr-light) calc(var(--sr-mode, 1) * min(32%, (0.14 + 0.24 * var(--lum, 0)) * 100%)), transparent),
+    0 0 calc(6px + 8px * var(--lum, 0)) color-mix(in srgb, var(--sr-light) calc(var(--sr-mode, 1) * min(18%, (0.05 + 0.17 * var(--lum, 0)) * 100%)), transparent);
+}
+.sr-indicator-dot::before,
+.sr-mini-dot::before {
+  box-shadow:
+    0 0 calc((1 - var(--sr-mode, 1)) * 2px + var(--sr-mode, 1) * (2px + 3px * var(--lum, 0))) rgba(240, 255, 250, min(0.56, calc((1 - var(--sr-mode, 1)) * 0.18 + var(--sr-mode, 1) * (0.26 + 0.42 * var(--lum, 0))))),
+    0 0 calc(8px + 12px * var(--lum, 0)) color-mix(in srgb, var(--sr-light) calc(var(--sr-mode, 1) * min(32%, (0.08 + 0.32 * var(--lum, 0)) * 100%)), transparent),
+    0 1px 3px rgba(0, 0, 0, 0.62);
+}
+.sr-indicator-rocket-glyph {
+  filter:
+    brightness(calc(0.68 + 0.32 * var(--lum, 0)))
+    drop-shadow(0 0 calc(3px + 9px * var(--lum, 0)) rgba(196, 244, 236, min(0.56, calc(0.18 + 0.62 * var(--lum, 0)))));
+}
+.sr-mini-rail[data-mode="rating"] .sr-mini-rocket-glyph {
+  filter:
+    brightness(calc((1 - var(--sr-mode, 0)) * 0.8 + var(--sr-mode, 0) * (0.68 + 0.32 * var(--lum, 0))))
+    drop-shadow(0 0 calc(4px + 10px * var(--lum, 0)) rgba(196, 244, 236, min(0.56, calc(var(--sr-mode, 0) * (0.20 + 0.62 * var(--lum, 0))))));
+}
+
+/* ---- State 4: subtle warm-amber reconnect hint on the overlay. Never a red banner. ---- */
+.sr-link-hint {
+  position: fixed;
+  left: 14px;
+  bottom: 12px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 7px;
+  border-radius: 999px;
+  color: #e8c48e;
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  background: rgba(14, 18, 28, 0.55);
+  pointer-events: none;
+  animation: sr-link-hint-in 180ms ease both;
+}
+.sr-link-hint i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e8c48e;
+  box-shadow: 0 0 4px rgba(232, 196, 142, 0.45);
+}
+@keyframes sr-link-hint-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---- State 5: bright-scene fallback also covers the minimal widget root. ---- */
+.overlay-root[data-scene="bright"] .sr-mini-widget:not(.sr-mini-shell-line-bare) {
+  background:
+    linear-gradient(rgba(14, 18, 28, 0.86), rgba(14, 18, 28, 0.86)),
+    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35));
+  transition: background-color 200ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-inner,
+  .sr-link-hint {
+    animation: none !important;
+    transition: none !important;
+  }
+}

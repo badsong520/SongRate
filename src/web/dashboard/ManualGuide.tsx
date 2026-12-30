@@ -474,8 +474,8 @@ export function ManualGuide({
                   <h4>{L("歌中评分与排行榜", "Live ratings and leaderboard")}</h4>
                   <p>
                     {L(
-                      "默认在歌曲播完后开始评分。想让观众边听边打分，请打开" + settingsPath(copy.ratingRules, copy.ratingRules) + "，将「" + copy.ratingTiming + "」改为「" + copy.ratingTimingDuring + "」。切歌后结算，有有效评分且播放时长足够的歌曲会进入排行榜。",
-                      "By default, rating begins after a song ends. To let viewers rate while listening, open " + settingsPath(copy.ratingRules, copy.ratingRules) + " and set " + copy.ratingTiming + " to " + copy.ratingTimingDuring + ". Ratings settle when the song changes. Songs with valid scores that played long enough are added to the leaderboard.",
+                      "默认在歌曲播放中就可以评分，切歌后结算。想改成播完后再开评，请打开" + settingsPath(copy.ratingRules, copy.ratingRules) + "，将「" + copy.ratingTiming + "」改为「" + copy.ratingTimingAfter + "」。有有效评分且播放时长足够的歌曲会进入排行榜。",
+                      "By default, viewers can rate while a song is playing, and the rating settles when the song changes. To rate only after a song ends, open " + settingsPath(copy.ratingRules, copy.ratingRules) + " and set " + copy.ratingTiming + " to " + copy.ratingTimingAfter + ". Songs with valid scores that played long enough are added to the leaderboard.",
                     )}
                   </p>
                 </div>

@@ -231,17 +231,35 @@ export function DashboardApp() {
         <div className="brand">
           <span className="logo">SR</span>
           <strong>SongRate</strong>
+          <span className="edition-badge">{draft.language === "en" ? "Standard" : "标准版"}</span>
           <UpdateBadge language={draft.language} />
         </div>
-        <div className="top-actions">
+        <div className="top-status">
           <button className={`connect-pill ${connected ? "live" : ""}`} onClick={() => setModalOpen(true)}>
             <i />
             {connected && <b className="platform-badge">{connectedPlatform}</b>}
             <span>{connected ? connectedRoom || connectedLabel : connectedLabel}</span>
           </button>
-          <button className="obs-cta" onClick={() => void copyObs()}>
-            {copied ? copy.copiedCheck : copy.copyObs}
-          </button>
+          <span className={`music-pill ${state.musicStatus.status === "connected" ? "live" : ""}`} title={localizeStatus(state.musicStatus.detail, draft.language)}>
+            <i />
+            <b>{draft.language === "en" ? "Music" : "音乐"}</b>
+            <span className="music-pill-text">
+              {state.playback.track
+                ? `${state.playback.track.title}${state.playback.track.artist ? ` · ${state.playback.track.artist}` : ""}`
+                : localizeStatus(state.musicStatus.detail, draft.language)}
+            </span>
+            <button
+              type="button"
+              className="music-redetect"
+              title={draft.language === "en" ? "Detect again" : "重新检测"}
+              aria-label={draft.language === "en" ? "Detect music again" : "重新检测音乐"}
+              onClick={() => void post("/api/music/redetect")}
+            >
+              ↻
+            </button>
+          </span>
+        </div>
+        <div className="top-actions">
           {isDashboardPage() && (
             <button
               ref={manualButtonRef}
@@ -258,12 +276,27 @@ export function DashboardApp() {
               {draft.language === "en" ? "User guide" : "使用说明"}
             </button>
           )}
-          <button
-            className="lang-pill"
-            onClick={() => void commit({ language: draft.language === "zh" ? "en" : "zh" })}
-          >
-            中 / EN
+          <button className="obs-cta" onClick={() => void copyObs()}>
+            {copied ? copy.copiedCheck : copy.copyObs}
           </button>
+          <div className="lang-seg" role="group" aria-label="Language / 语言">
+            <button
+              type="button"
+              className={draft.language === "zh" ? "on" : ""}
+              aria-pressed={draft.language === "zh"}
+              onClick={() => { if (draft.language !== "zh") void commit({ language: "zh" }); }}
+            >
+              中
+            </button>
+            <button
+              type="button"
+              className={draft.language === "en" ? "on" : ""}
+              aria-pressed={draft.language === "en"}
+              onClick={() => { if (draft.language !== "en") void commit({ language: "en" }); }}
+            >
+              EN
+            </button>
+          </div>
           <button className="gear" aria-label={copy.moreSettings} onClick={() => setDrawerOpen(true)}>
             ⚙
           </button>
@@ -288,10 +321,7 @@ export function DashboardApp() {
         <section className="stage-panel studio-panel">
           <div className="stage-head">
             <h1>{copy.previewStage}</h1>
-            <div className="stage-tools">
-              <button className="subtle-pill" onClick={cycleBackdrop}>{backdropLabel}</button>
-              <button className="subtle-pill" onClick={resetPositions}>{copy.resetPositions}</button>
-            </div>
+            <span className="stage-note">{draft.language === "en" ? "Preview only · not sent to OBS" : "演示预览 · 不推入 OBS"}</span>
           </div>
           <PreviewStage backdrop={backdrop} src={overlaySrc} title={copy.previewFrame} />
           <div className="rehearsal">
@@ -299,7 +329,7 @@ export function DashboardApp() {
               <div className="media-pill">
                 <button aria-label={copy.prevTrack} onClick={() => void runAction("/api/sim/track", { action: "prev" })}>‹</button>
                 <button aria-label={copy.pause} onClick={() => void runAction("/api/sim/track", { action: "pause" })}>
-                  {state.playback.state === "paused" ? "▶" : "❚❚"}
+                  {state.playback.state === "paused" ? <span className="sr-icon-play">▶</span> : <span className="sr-icon-pause">❚❚</span>}
                 </button>
                 <button aria-label={copy.nextTrack} onClick={() => void runAction("/api/sim/track", { action: "next" })}>›</button>
               </div>
@@ -327,6 +357,11 @@ export function DashboardApp() {
               )}
               {demoMode && <span className="demo-badge">{copy.demoModeBadge}</span>}
             </div>
+            <span className="toolbar-sep" aria-hidden="true" />
+            <div className="stage-tools">
+              <button className="subtle-pill" onClick={cycleBackdrop}>{backdropLabel}</button>
+              <button className="subtle-pill" onClick={resetPositions}>{copy.resetPositions}</button>
+            </div>
             <label className="board-switch">
               <span>{copy.expandBoard}</span>
               <Switch
@@ -335,10 +370,11 @@ export function DashboardApp() {
               />
             </label>
           </div>
-          <LeaderboardTable copy={copy} state={state} />
+          <div className="stage-lower">
+            <LeaderboardTable copy={copy} state={state} />
+            <RecentChatPanel copy={copy} state={state} />
+          </div>
         </section>
-
-        <RecentChatPanel copy={copy} state={state} />
 
         <section className="display-panel studio-panel">
           <h2>{copy.displayTitle}</h2>
@@ -363,8 +399,8 @@ export function DashboardApp() {
               value={normalizeRatingLayout(draft.overlay.ratingLayout)}
               options={[
                 ["card", copy.ratingLayoutCard],
-                ["standalone-bare", copy.ratingLayoutBare],
-                ["standalone-glass", copy.ratingLayoutGlass],
+                ["standalone-bare", draft.language === "en" ? "Line A" : "浮光线 A"],
+                ["standalone-glass", draft.language === "en" ? "Capsule B" : "玻璃胶囊 B"],
               ]}
               onChange={(ratingLayout) => patchOverlay({ ratingLayout })}
             />
@@ -379,10 +415,10 @@ export function DashboardApp() {
                       : "curve"
                 }
                 options={[
-                  ["curve", copy.ratingStyleCurve],
-                  ["line-bare", copy.ratingStyleLineBare],
-                  ["line-glass", copy.ratingStyleLineGlass],
-                  ["off", copy.ratingStyleOff],
+                  ["curve", draft.language === "en" ? "Density" : "密度曲线"],
+                  ["line-bare", draft.language === "en" ? "Line A" : "浮光线 A"],
+                  ["line-glass", draft.language === "en" ? "Capsule B" : "胶囊 B"],
+                  ["off", draft.language === "en" ? "Hidden" : "隐藏"],
                 ]}
                 onChange={(view: string) => {
                   if (view === "line-bare" || view === "line-glass") {
@@ -428,6 +464,23 @@ export function DashboardApp() {
               onChange={(leaderboardAutoPeek) => patchOverlay({ leaderboardAutoPeek })}
             />
           </GroupCard>
+          {/* Bright-scene fallback: mirrored with the same switch inside the ⚙ drawer (shared brightSceneFallback). */}
+          <div className="toggle-row edge-bright-toggle inspector-bright-toggle">
+            <span>
+              {draft.language === "en" ? "Bright-scene fallback" : "亮场兜底"}
+              <small>{draft.language === "en" ? "Darkens only the widget; saved opacity stays unchanged" : "只压暗挂件本身，不改已保存的透明度"}</small>
+            </span>
+            <Switch
+              size="sub"
+              checked={draft.overlay.brightSceneFallback === true}
+              onChange={(brightSceneFallback) => patchOverlay({ brightSceneFallback })}
+            />
+          </div>
+          <p className="inspector-foot-note">
+            {draft.language === "en"
+              ? "Appearance · music source · rating rules · leaderboard · backup → ⚙ More settings"
+              : "外观 · 音乐源 · 打分规则 · 榜单 · 备份 → ⚙ 更多设置"}
+          </p>
         </section>
       </main>
 
@@ -486,11 +539,17 @@ function PreviewStage({
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.45);
+  const [offsetX, setOffsetX] = useState(0);
 
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const update = () => setScale(stage.clientWidth / PREVIEW_WIDTH);
+    // Fit the fixed 1150x647 preview document inside the stage on both axes (v3 caps the monitor height).
+    const update = () => {
+      const next = stage.clientWidth / PREVIEW_WIDTH;
+      setScale(next);
+      setOffsetX(Math.max(0, (stage.clientWidth - PREVIEW_WIDTH * next) / 2));
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(stage);
@@ -505,7 +564,7 @@ function PreviewStage({
         style={{
           width: PREVIEW_WIDTH,
           height: PREVIEW_HEIGHT,
-          transform: `scale(${scale})`,
+          transform: `translateX(${offsetX}px) scale(${scale})`,
           transformOrigin: "top left",
         }}
       />
@@ -574,7 +633,7 @@ function ChoiceRow<T extends string>({
   return (
     <div className="choice-row">
       <span className="choice-label">{label}</span>
-      <div className="scale-pills choice-pills" role="radiogroup" aria-label={label}>
+      <div className={`scale-pills choice-pills choice-cols-${options.length}`} role="radiogroup" aria-label={label}>
         {options.map(([id, text]) => (
           <button
             key={id}
@@ -793,7 +852,11 @@ function ConnectModal({
               {copy.disconnectLive}
             </button>
           ) : (
-            <button className="obs-cta" onClick={() => void connect()}>{copy.connectLive}</button>
+            <button className="obs-cta" onClick={() => void connect()}>
+              {status?.status === "error" || status?.status === "disconnected"
+                ? (draft.language === "en" ? "Retry now" : "立即重试")
+                : copy.connectLive}
+            </button>
           )}
         </footer>
       </div>
@@ -1107,6 +1170,17 @@ function SettingsDrawer({
               ))}
             </div>
           )}
+          <div className="toggle-row edge-bright-toggle">
+            <span>{draft.language === "en" ? "Bright-scene fallback" : "亮场兜底"}</span>
+            <Switch
+              size="sub"
+              checked={draft.overlay.brightSceneFallback === true}
+              onChange={(brightSceneFallback) =>
+                void onCommit({ overlay: { ...draft.overlay, brightSceneFallback } })
+              }
+            />
+          </div>
+
         </section>
 
         <section>
@@ -1130,6 +1204,11 @@ function SettingsDrawer({
             ))}
           </div>
           <p className="helper">{localizeStatus(state.musicStatus.detail, draft.language)}</p>
+          <div className="edge-reconnect-row">
+            <button type="button" className="subtle-pill" onClick={() => void post("/api/music/redetect")}>
+              {draft.language === "en" ? "Detect music again" : "重新检测"}
+            </button>
+          </div>
           {nowPlayingDown && (
             <p className="helper">
               {copy.nowPlayingMissing}{" "}
@@ -1139,20 +1218,20 @@ function SettingsDrawer({
           <WebBridgeCopyButton copy={copy} />
           {(draft.musicSource === "smtc" || draft.musicSource === "auto") && (
             <div className="smtc-lock-setting">
-              <label className="check-row" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <input
-                  type="checkbox"
+              <div className="toggle-row check-row smtc-ignore-row">
+                <span>
+                  {draft.language === "en"
+                    ? "Prefer music apps; ignore browser tabs (Windows SMTC)"
+                    : "优先识别音乐软件，忽略浏览器标签页（Windows SMTC）"}
+                </span>
+                <Switch
+                  size="sub"
                   checked={draft.connections.smtcIgnoreBrowsers !== false}
-                  onChange={(event) =>
-                    void onCommit({
-                      connections: { ...draft.connections, smtcIgnoreBrowsers: event.target.checked },
-                    })
+                  onChange={(smtcIgnoreBrowsers) =>
+                    void onCommit({ connections: { ...draft.connections, smtcIgnoreBrowsers } })
                   }
                 />
-                {draft.language === "en"
-                  ? "Prefer music apps; ignore browser tabs (Windows SMTC)"
-                  : "优先识别音乐软件，忽略浏览器标签页（Windows SMTC）"}
-              </label>
+              </div>
               <label>
                 {draft.language === "en" ? "Lock to music app (optional)" : "锁定音乐软件（可选）"}
                 <input
@@ -1187,7 +1266,7 @@ function SettingsDrawer({
                 ["during-song", copy.ratingTimingDuring],
                 ["after-song", copy.ratingTimingAfter],
               ] as const).map(([id, label]) => {
-                const current = draft.rating.ratingTimingMode === "during-song" ? "during-song" : "after-song";
+                const current = draft.rating.ratingTimingMode === "after-song" ? "after-song" : "during-song";
                 return (
                   <button
                     key={id}

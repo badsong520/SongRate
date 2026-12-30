@@ -1,6 +1,6 @@
 # SongRate
 
-> v0.3.0-demo — **Demo 3 测试版 / Pre-release** for testing and community feedback.
+> v1.1.0 — **Standard Edition / 标准版** (branch `main`). A separate **Minimal Edition / 极简版** lives on branch `minimal` (single MorphingRail widget, no leaderboard).
 >
 > Local live song-rating overlay for streamers. Dashboard and API: http://127.0.0.1:8787
 
@@ -39,12 +39,12 @@ Appearance: presets `glacier` / `deepspace` / `sakura`, per-module scales, card/
 Module positions: `xPct` / `yPct` in `[0, 100]`  
 Default timings: rating 60s, settlement 30s, min play 15s
 
-## v0.3.0-demo features
+## Features (v1.1.0)
 
 Demo 3 adds: GET `/api/version/check`, GET `/api/settings/export` and POST `/api/settings/import` (secrets stripped), GET `/api/session/export.csv` (UTF-8 BOM), clean adapter teardown on room/platform switch, small OBS canvas auto-fit, unified vinyl fallback cover.
 
 
-- Rating timing: `rating.ratingTimingMode` = `during-song` (rate during playback, latest vote replaces the viewer's previous one by default, settles on track change) or `after-song` (default, rate after the song)
+- Rating timing: `rating.ratingTimingMode` = `during-song` (rate during playback, latest vote replaces the viewer's previous one by default, settles on track change) (default) or `after-song` (rate after the song)
 - Single-line display: `overlay.ratingLayout` = `card` | `standalone-bare` | `standalone-glass`; inside the card, `overlay.ratingStyle` = `card` | `line-bare` (Style A bare) | `line-glass` (Style B glass capsule); `overlay.ratingLineShowMeta` toggles standalone score and votes
 - Indicator: `overlay.ratingIndicator` = `dot` | `rocket`; brightness increases from 0 to 10; the 21px horizontal rocket 🚀 has a slow flame (2.2–2.6 seconds)
 - Static rating card border with a separate settlement shimmer; long titles stay clipped to their text area

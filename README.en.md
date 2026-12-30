@@ -1,17 +1,24 @@
 # SongRate Standard Edition
 
-![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-brightgreen)
+![Release v1.1.0](https://img.shields.io/badge/Release-v1.1.0-brightgreen)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 ![Windows x64](https://img.shields.io/badge/Windows-x64%20portable-informational)
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/badsong520/SongRate/issues/new/choose) · [Download](https://github.com/badsong520/SongRate/releases)
 
-SongRate is a **multi-platform audience rating overlay for streamers**. It detects the song that is playing, viewers send `1`–`10` in chat, and the result appears live on a transparent OBS overlay. Everything is processed on your own computer.
+A local OBS Browser Source overlay for live song rating. Viewers score the current song from `1` to `10` in chat, and the score shows on the stream. MIT licensed.
 
 <p align="center">
-  <img src="docs/images/vinyl-classic-obsidian.png" alt="SongRate default vinyl cover: Classic Obsidian" width="220">
+  <img src="docs/preview-standard-overlay.png" alt="SongRate Standard overlay: now playing and session leaderboard" width="960">
 </p>
-<p align="center"><sub>Default vinyl cover "Classic Obsidian", shown when a song has no artwork, the artwork fails to load, or no music is connected yet.</sub></p>
+<p align="center"><sub>Overlay capture: now playing, and the session leaderboard.</sub></p>
+
+<p align="center">
+  <img src="docs/preview-standard-dashboard.png" alt="SongRate Standard dashboard" width="960">
+</p>
+<p align="center"><sub>Dashboard capture: preview on the left, display settings on the right.</sub></p>
+
+> **Windows, no install**: download `SongRate-win-x64.zip` from the [Latest Release](https://github.com/badsong520/SongRate/releases/latest), right-click it and choose Extract All, then run `Start-SongRate.bat`. Node.js is not required. The program is unsigned, so Windows SmartScreen may say "Windows protected your PC" on first launch. If the file came from this repository's Releases, click "More info" and then "Run anyway". You can also compare `Get-FileHash .\SongRate-win-x64.zip -Algorithm SHA256` with the `SHA256SUMS.txt` attached to that release.
 
 ## Which edition?
 
@@ -26,6 +33,8 @@ SongRate is a **multi-platform audience rating overlay for streamers**. It detec
 | Download | `SongRate-win-x64.zip` | `SongRate-Minimal-win-x64.zip` |
 
 Both editions share the same scoring rules, music detection, browser extension, and log export.
+
+Chat platforms: Twitch (no login), Bilibili, Douyin, and TikTok. Scores stay on this computer. Synced lyrics come from [LRCLIB](https://lrclib.net).
 
 ## Quick start (Windows, no install)
 
@@ -77,7 +86,7 @@ npm run build:win   # creates release/SongRate-win-x64.zip
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Rating timing | `after-song` | `after-song`: rate after the song ends; `during-song`: rate while it plays |
+| Rating timing | `during-song` | `after-song`: rate after the song ends; `during-song`: rate while it plays |
 | Score trigger | Whole message is a number | Can switch to "prefix only" |
 | Track-switch cooldown | 5 s | Time after a new song starts during which votes are ignored |
 | Rating window | 60 s | In `after-song` mode, how long the previous song stays open for votes |

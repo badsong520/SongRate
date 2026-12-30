@@ -19,7 +19,7 @@ export type TimedRatingSettings = RatingSettings & { ratingTimingMode?: RatingTi
 /** Accepts either the full app settings or the engine's rating settings. */
 export function getRatingTimingMode(settings: { rating: RatingSettings } | RatingSettings): RatingTimingMode {
   const rating = "rating" in settings ? settings.rating : settings;
-  const mode = (rating as { ratingTimingMode?: RatingTimingMode }).ratingTimingMode ?? "after-song";
+  const mode = (rating as { ratingTimingMode?: RatingTimingMode }).ratingTimingMode ?? "during-song";
   return mode === "during-song" ? "during-song" : "after-song";
 }
 
@@ -114,6 +114,14 @@ export class RatingEngine {
   private scoreLog: ScoreLogItem[] = [];
   private lastTrack: TrackInfo | null = null;
   private liveActivationPending = false;
+  /**
+   * Live mode: a playing song vanished (missing / stopped) while its round had no votes.
+   * Held for a short grace window instead of being ended immediately, so a transient
+   * dropout followed by the same song continuing does not open a second rating round.
+   */
+  private dropoutHoldSince: number | null = null;
+  /** Live mode: the playback that most recently disappeared, used to recognise a continuation. */
+  private lastEndedPlayback: { track: TrackInfo; positionMs: number; endedAt: number; liveHandled: boolean } | null = null;
 
   constructor(settings: RatingSettings) {
     this.settings = { ...settings };
@@ -128,7 +136,7 @@ export class RatingEngine {
   }
 
   private isLiveMode(): boolean {
-    const mode = (this.settings as { ratingTimingMode?: RatingTimingMode }).ratingTimingMode ?? "after-song";
+    const mode = (this.settings as { ratingTimingMode?: RatingTimingMode }).ratingTimingMode ?? "during-song";
     return mode === "during-song";
   }
 
@@ -324,7 +332,11 @@ export class RatingEngine {
   }
 
   restoreLeaderboard(entries: LeaderboardEntry[]): void {
-    this.leaderboard = entries.filter((entry) => !entry.skipped && entry.voterCount >= 1).map((entry) => ({ ...entry }));
+    this.leaderboard = [];
+    for (const entry of entries) {
+      if (entry.skipped || entry.voterCount < 1) continue;
+      this.addLeaderboardEntry({ ...entry });
+    }
   }
 
   skipRating(now: number): boolean {
@@ -354,6 +366,7 @@ export class RatingEngine {
     if (this.isLiveMode()) {
       this.accumulatePlayTime(now);
       this.activateLiveMode(now);
+      this.expireDropoutHold(now);
       this.advanceLiveTimers(now);
       this.openLiveIfReady(now);
       return;
@@ -419,26 +432,44 @@ export class RatingEngine {
       this.observed.playing = false;
       this.observed.paused = true;
     } else if (ended) {
-      if (this.observed) this.endLiveObserved(now);
+      if (this.observed) {
+        if (this.dropoutHoldSince !== null) {
+          // Still missing: keep holding until the grace window expires.
+          this.observed.playing = false;
+        } else if (this.canHoldDropout()) {
+          this.dropoutHoldSince = now;
+          this.observed.playing = false;
+        } else {
+          this.endLiveObserved(now);
+        }
+      }
+    } else if (this.dropoutHoldSince !== null && this.observed && sameTrack(this.observed.track, incoming)) {
+      const restart = this.isRestartPosition(this.estimatedPosition(now), snapshot.positionMs);
+      if (restart) {
+        // The same song started again from the beginning: the held playback really ended.
+        this.releaseDropoutHold(now);
+      } else {
+        // Same song continues after a transient dropout: keep its round (and votes) as is.
+        this.dropoutHoldSince = null;
+      }
+      if (!restart) {
+        this.observed.track = incoming;
+        this.observed.playing = snapshot.state === "playing";
+        this.observed.paused = snapshot.state === "paused";
+        this.observed.positionMs = snapshot.positionMs;
+        this.observed.positionAt = now;
+        this.lastTrack = incoming;
+      } else {
+        this.beginLiveObserved(incoming, snapshot, now);
+      }
     } else if (!this.observed || !sameTrack(this.observed.track, incoming)) {
       if (this.observed) {
-        this.endLiveObserved(now);
+        this.releaseDropoutHold(now);
       } else if (this.session) {
         // A manual round started while nothing was playing must not receive votes for a new song.
         this.closeLiveSession(now, true);
       }
-      this.observed = {
-        track: incoming,
-        startedAt: now,
-        playedMs: 0,
-        lastTickAt: now,
-        playing: snapshot.state === "playing",
-        positionMs: snapshot.positionMs,
-        positionAt: now,
-        liveHandled: false,
-        paused: snapshot.state === "paused",
-      };
-      this.lastTrack = incoming;
+      this.beginLiveObserved(incoming, snapshot, now);
     } else {
       this.observed.track = incoming;
       this.observed.playing = snapshot.state === "playing";
@@ -460,8 +491,63 @@ export class RatingEngine {
       }
     }
 
+    this.expireDropoutHold(now);
     this.advanceLiveTimers(now);
     this.openLiveIfReady(now);
+  }
+
+  private beginLiveObserved(incoming: TrackInfo, snapshot: PlaybackSnapshot, now: number): void {
+    const ended = this.lastEndedPlayback;
+    // The same playback reappearing where it left off (not restarted) is a continuation,
+    // not a new play: do not open a second automatic round for it.
+    const continuation =
+      ended !== null &&
+      ended.liveHandled &&
+      titleAuthorKey(ended.track) === titleAuthorKey(incoming) &&
+      !this.isRestartPosition(ended.positionMs, snapshot.positionMs);
+    this.observed = {
+      track: incoming,
+      startedAt: now,
+      playedMs: 0,
+      lastTickAt: now,
+      playing: snapshot.state === "playing",
+      positionMs: snapshot.positionMs,
+      positionAt: now,
+      liveHandled: continuation,
+      paused: snapshot.state === "paused",
+    };
+    this.lastTrack = incoming;
+    if (!continuation) this.lastEndedPlayback = null;
+  }
+
+  /** Only an unvoted automatic live round is held; rounds with votes settle immediately as before. */
+  private canHoldDropout(): boolean {
+    if (!this.observed || !this.session) return false;
+    if (!this.session.live || this.session.manual) return false;
+    if (!sameTrack(this.session.track, this.observed.track)) return false;
+    return this.session.votes.size === 0;
+  }
+
+  /**
+   * A returning position at (or very near) the start, or clearly before where the song
+   * disappeared, means the song was started again rather than continuing.
+   */
+  private isRestartPosition(previousPositionMs: number, incomingPositionMs: number): boolean {
+    const previous = positiveMs(previousPositionMs);
+    const incoming = positiveMs(incomingPositionMs);
+    if (incoming <= RESTART_START_WINDOW_MS) return previous > RESTART_START_WINDOW_MS || previous === 0;
+    return incoming < previous - CONTINUATION_TOLERANCE_MS;
+  }
+
+  private releaseDropoutHold(now: number): void {
+    this.dropoutHoldSince = null;
+    if (this.observed) this.endLiveObserved(now);
+  }
+
+  private expireDropoutHold(now: number): void {
+    if (this.dropoutHoldSince === null) return;
+    if (now - this.dropoutHoldSince < DROPOUT_HOLD_MS) return;
+    this.releaseDropoutHold(now);
   }
 
   private activateLiveMode(now: number): void {
@@ -489,6 +575,13 @@ export class RatingEngine {
     if (!this.observed) return;
     const observed = this.observed;
     this.observed = null;
+    this.dropoutHoldSince = null;
+    this.lastEndedPlayback = {
+      track: observed.track,
+      positionMs: this.estimatedPositionFor(observed, now),
+      endedAt: now,
+      liveHandled: Boolean(observed.liveHandled),
+    };
     if (this.session) {
       const qualified = observed.playedMs >= this.settings.minPlayDurationSec * 1000;
       // A song that received votes is settled with exactly those votes when it ends or is switched away.
@@ -531,9 +624,13 @@ export class RatingEngine {
 
   private estimatedPosition(now: number): number {
     if (!this.observed) return 0;
-    const position = positiveMs(this.observed.positionMs ?? 0);
-    if (!this.observed.playing) return position;
-    return position + Math.max(0, now - (this.observed.positionAt ?? this.observed.startedAt));
+    return this.estimatedPositionFor(this.observed, now);
+  }
+
+  private estimatedPositionFor(observed: ObservedTrack, now: number): number {
+    const position = positiveMs(observed.positionMs ?? 0);
+    if (!observed.playing) return position;
+    return position + Math.max(0, now - (observed.positionAt ?? observed.startedAt));
   }
 
   private liveDuration(track: TrackInfo, positionMs: number): number {
@@ -651,7 +748,7 @@ export class RatingEngine {
 
     const quietEmpty = !skipped && votes.length === 0;
     if (!skipped && !quietEmpty) {
-      this.leaderboard.push(entry);
+      this.addLeaderboardEntry(entry);
     }
 
     if (quietEmpty) {
@@ -697,6 +794,22 @@ export class RatingEngine {
     };
   }
 
+  /**
+   * One leaderboard row per song (normalized title + artist). A repeated play of the same
+   * song is merged into the existing row: vote counts add up, the average is the
+   * vote-weighted mean of both plays (exact from the score distributions when available),
+   * and the latest play's metadata / sessionId / lockedAt are kept.
+   */
+  private addLeaderboardEntry(entry: LeaderboardEntry): void {
+    const key = titleAuthorKey(entry.track);
+    const index = this.leaderboard.findIndex((existing) => titleAuthorKey(existing.track) === key);
+    if (index < 0) {
+      this.leaderboard.push(entry);
+      return;
+    }
+    this.leaderboard[index] = mergeLeaderboardEntries(this.leaderboard[index]!, entry);
+  }
+
   private rankedLeaderboard(): LeaderboardEntry[] {
     return [...this.leaderboard]
       .sort((a, b) => {
@@ -713,6 +826,72 @@ export class RatingEngine {
     this.scoreLog.unshift(item);
     if (this.scoreLog.length > 200) this.scoreLog.length = 200;
   }
+}
+
+const DROPOUT_HOLD_MS = 45_000;
+const RESTART_START_WINDOW_MS = 3_000;
+const CONTINUATION_TOLERANCE_MS = 5_000;
+
+function distributionCount(entry: LeaderboardEntry): number {
+  return (entry.distribution ?? []).reduce((sum, bucket) => sum + (Number(bucket.count) || 0), 0);
+}
+
+function mergeLeaderboardEntries(first: LeaderboardEntry, second: LeaderboardEntry): LeaderboardEntry {
+  const [previous, latest] = second.lockedAt >= first.lockedAt ? [first, second] : [second, first];
+  const votes = previous.voterCount + latest.voterCount;
+  let average: number | null = null;
+  const prevDist = previous.distribution ?? [];
+  const latestDist = latest.distribution ?? [];
+  const exact =
+    prevDist.length > 0 &&
+    latestDist.length > 0 &&
+    distributionCount(previous) === previous.voterCount &&
+    distributionCount(latest) === latest.voterCount;
+  if (exact) {
+    const merged = new Map<number, number>();
+    for (const bucket of [...prevDist, ...latestDist]) {
+      merged.set(bucket.score, (merged.get(bucket.score) ?? 0) + (Number(bucket.count) || 0));
+    }
+    let sum = 0;
+    let count = 0;
+    for (const [score, n] of merged) {
+      sum += score * n;
+      count += n;
+    }
+    average = count > 0 ? Math.round((sum / count) * 10) / 10 : null;
+    const distribution = [...prevDist.map((b) => ({ ...b }))];
+    for (const bucket of latestDist) {
+      const found = distribution.find((item) => Math.abs(item.score - bucket.score) < 1e-6);
+      if (found) found.count += Number(bucket.count) || 0;
+      else distribution.push({ ...bucket });
+    }
+    distribution.sort((a, b) => a.score - b.score);
+    return {
+      ...latest,
+      rank: 0,
+      track: { ...latest.track },
+      average,
+      voterCount: votes,
+      distribution,
+      lockedAt: Math.max(previous.lockedAt, latest.lockedAt),
+      skipped: false,
+    };
+  }
+  if (votes > 0 && previous.average !== null && latest.average !== null) {
+    average = Math.round(((previous.average * previous.voterCount + latest.average * latest.voterCount) / votes) * 10) / 10;
+  } else {
+    average = latest.average ?? previous.average;
+  }
+  return {
+    ...latest,
+    rank: 0,
+    track: { ...latest.track },
+    average,
+    voterCount: votes,
+    distribution: latestDist.length > 0 ? latestDist : prevDist,
+    lockedAt: Math.max(previous.lockedAt, latest.lockedAt),
+    skipped: false,
+  };
 }
 
 export type ManualTriggerResult =

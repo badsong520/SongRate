@@ -46,7 +46,7 @@ Douyin bridge, if installed: `http://127.0.0.1:1088` and default WS `ws://127.0.
     "ratingDurationSec": 60,
     "settlementDurationSec": 30,
     "minPlayDurationSec": 15,
-    "ratingTimingMode": "after-song"
+    "ratingTimingMode": "during-song"
   },
   "overlay": {
     "showNowPlaying": true,
@@ -128,7 +128,7 @@ Demo 3 adds: GET `/api/version/check`, GET `/api/settings/export` and POST `/api
 
 ### Rating timing
 
-- `rating.ratingTimingMode`: `"during-song"` lets viewers rate while the song plays. Each viewer's latest valid score replaces their previous one by default, and the round settles when the track changes. `"after-song"` is the default and opens the rating window after the song.
+- `rating.ratingTimingMode`: `"during-song"` lets viewers rate while the song plays. Each viewer's latest valid score replaces their previous one by default, and the round settles when the track changes. `"during-song"` is the default. `"after-song"` opens the rating window after the song.
 - Only settled songs with at least one vote enter the leaderboard. The leaderboard persists in `data/leaderboard.json` and is shown on the dashboard. Use `POST /api/rating/finish` to settle early, or `POST /api/rating/skip` to discard; ask the user before discarding votes.
 
 ### Minimalist rating display

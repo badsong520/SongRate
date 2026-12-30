@@ -139,11 +139,11 @@ describe("recent chat feed in /api/state", () => {
 });
 
 describe("ratingTimingMode settings", () => {
-  it("defaults to after-song, accepts both modes, rejects invalid values, and persists", () => {
+  it("defaults to during-song, accepts both modes, rejects invalid values, and persists", () => {
     const dir = mkdtempSync(join(tmpdir(), "songrate-timing-"));
     const file = join(dir, "settings.json");
     const store = new SettingsStore(file, 0);
-    expect(store.get().rating.ratingTimingMode).toBe("after-song");
+    expect(store.get().rating.ratingTimingMode).toBe("during-song");
 
     expect(store.update({ rating: { ratingTimingMode: "during-song" } }).rating.ratingTimingMode).toBe("during-song");
     expect(store.update({ rating: { ratingDurationSec: 45 } }).rating.ratingTimingMode).toBe("during-song");
@@ -158,7 +158,7 @@ describe("ratingTimingMode settings", () => {
     expect(new SettingsStore(file, 0).get().rating.ratingTimingMode).toBe("during-song");
 
     writeFileSync(file, JSON.stringify({ rating: { ratingTimingMode: "bogus" } }));
-    expect(new SettingsStore(file, 0).get().rating.ratingTimingMode).toBe("after-song");
+    expect(new SettingsStore(file, 0).get().rating.ratingTimingMode).toBe("during-song");
   });
 
   it("round-trips through the settings API and live state", async () => {

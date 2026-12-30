@@ -75,7 +75,7 @@ describe("clear session leaderboard", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         musicSource: "demo",
-        rating: { minPlayDurationSec: 0, ratingDurationSec: 5, settlementDurationSec: 5 },
+        rating: { minPlayDurationSec: 0, ratingDurationSec: 5, settlementDurationSec: 5 , ratingTimingMode: "after-song" },
       }),
     });
   });

@@ -56,6 +56,7 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
   next.overlay.showTitle = next.overlay.showTitle !== false;
   next.overlay.showLyrics = next.overlay.showLyrics !== false;
   next.overlay.marquee = next.overlay.marquee !== false;
+  next.overlay.brightSceneFallback = next.overlay.brightSceneFallback === true;
   next.overlay.showNowPlaying = next.overlay.showNowPlaying !== false;
   next.overlay.showRating = next.overlay.showRating !== false;
   const overlayPatch = isObject(patch.overlay) ? patch.overlay : null;
@@ -124,10 +125,10 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
   return next;
 }
 
-/** Strictly accepts "during-song" | "after-song"; anything else keeps the fallback (default "after-song"). */
+/** Strictly accepts "during-song" | "after-song"; anything else keeps the fallback (default "during-song"). */
 export function normalizeRatingTimingMode(
   value: unknown,
-  fallback: "during-song" | "after-song" = "after-song",
+  fallback: "during-song" | "after-song" = "during-song",
 ): "during-song" | "after-song" {
   if (value === "during-song" || value === "after-song") return value;
   return fallback === "during-song" ? "during-song" : "after-song";

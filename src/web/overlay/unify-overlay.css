@@ -1,0 +1,406 @@
+/* ============================================================================
+   SongRate v2 · Unified CSS (songrate-css-unification-v2) — overlay
+   Loaded after overlay.css. Keeps the existing DOM class names.
+   PRESERVED ON PURPOSE (user-tuned): slow calm spring glide (36/12, 28/11) and
+   the calm warm slow-breathing rocket flame (srRocketFlame* keyframes untouched).
+   ============================================================================ */
+
+@font-face {
+  font-family: "Nunito";
+  src: url("/assets/fonts/nunito-variable.woff2") format("woff2");
+  font-weight: 200 1000;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "LXGW WenKai";
+  src: url("/assets/fonts/lxgw-wenkai-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --sr-text-primary: rgba(248, 251, 255, 0.94);
+  --sr-text-secondary: rgba(232, 240, 248, 0.85);
+  --sr-text-muted: rgba(220, 232, 244, 0.78);
+  --sr-text-disabled: rgba(220, 232, 244, 0.50);
+  --sr-divider: rgba(255, 255, 255, 0.09);
+  --sr-font-overlay: "Nunito", "LXGW WenKai", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --sr-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --sr-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 3px rgba(0, 0, 0, 0.90), 0 1px 7px rgba(0, 0, 0, 0.78);
+  --sr-light: color-mix(in srgb, rgb(var(--sr-accent-rgb, 182, 238, 224)) 55%, #ffffff 45%);
+
+  /* 9-stop smoothstep dark gradients (e(t) = 3t² − 2t³) */
+  --sr-grad-glass: linear-gradient(180deg,
+    rgba(28, 32, 42, var(--card-alpha, 0.68)) 0%,
+    rgba(27, 31, 41, calc(var(--card-alpha, 0.68) + 0.002)) 12.5%,
+    rgba(26, 30, 40, calc(var(--card-alpha, 0.68) + 0.006)) 25%,
+    rgba(24, 28, 37, calc(var(--card-alpha, 0.68) + 0.013)) 37.5%,
+    rgba(22, 26, 35, calc(var(--card-alpha, 0.68) + 0.02)) 50%,
+    rgba(20, 23, 32, calc(var(--card-alpha, 0.68) + 0.027)) 62.5%,
+    rgba(18, 21, 29, calc(var(--card-alpha, 0.68) + 0.034)) 75%,
+    rgba(17, 20, 28, calc(var(--card-alpha, 0.68) + 0.038)) 87.5%,
+    rgba(16, 19, 27, calc(var(--card-alpha, 0.68) + 0.04)) 100%);
+  --sr-grad-glass-bright: linear-gradient(180deg,
+    rgba(28, 32, 42, 0.85) 0%,
+    rgba(27, 31, 41, 0.852) 12.5%,
+    rgba(26, 30, 40, 0.858) 25%,
+    rgba(24, 28, 37, 0.866) 37.5%,
+    rgba(22, 26, 35, 0.875) 50%,
+    rgba(20, 23, 32, 0.884) 62.5%,
+    rgba(18, 21, 29, 0.892) 75%,
+    rgba(17, 20, 28, 0.898) 87.5%,
+    rgba(16, 19, 27, 0.9) 100%);
+}
+
+/* ---------- Widget font: Nunito + LXGW WenKai (overlay widgets only) ---------- */
+.overlay-root,
+.overlay-root .hud,
+.overlay-root .sr-line,
+.overlay-root .sr-readout,
+.overlay-root .sr-mini-widget,
+.overlay-root .sr-mini-rail,
+.overlay-root .rolling-score,
+.overlay-root .score small,
+.overlay-root .voters {
+  font-family: var(--sr-font-overlay);
+}
+.overlay-root:lang(ja),
+.overlay-root:lang(ja) .hud { font-family: "Nunito", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; }
+
+/* ---------- APCA dark-mode text tokens (dark styles only; light-frost keeps dark text) ---------- */
+.overlay-root:not(.style-light-frost) {
+  --text: var(--sr-text-primary);
+  --muted: var(--sr-text-secondary);
+  color: var(--sr-text-primary);
+}
+.overlay-root:not(.style-light-frost) .lyric { color: var(--sr-text-secondary); }
+.overlay-root:not(.style-light-frost) .eyebrow,
+.overlay-root:not(.style-light-frost) .artist,
+.overlay-root:not(.style-light-frost) .voters,
+.overlay-root:not(.style-light-frost) .countdown span,
+.overlay-root:not(.style-light-frost) .density-marks span,
+.overlay-root:not(.style-light-frost) .now-meta .artist,
+.overlay-root:not(.style-light-frost) .score small,
+.overlay-root:not(.style-light-frost) .board-count,
+.overlay-root:not(.style-light-frost) .board-entry b,
+.overlay-root:not(.style-light-frost) .board-empty,
+.overlay-root:not(.style-light-frost) .playback-progress-time {
+  color: var(--sr-text-muted);
+}
+.overlay-root:not(.style-light-frost) .lyric-empty,
+.overlay-root:not(.style-light-frost) .idle-title,
+.sr-mini-widget.is-idle .sr-mini-title,
+.sr-mini-widget .sr-mini-lyric.is-empty {
+  opacity: 1;
+  color: var(--sr-text-muted);
+}
+
+/* ---------- Dark glass cards: 9-stop smoothstep, user --card-alpha kept ---------- */
+.overlay-root:not(.style-light-frost):not(.style-dark-glass) .hud {
+  background: var(--sr-grad-glass);
+}
+.overlay-root[data-scene="bright"]:not(.style-light-frost) .hud,
+.sr-mini-widget[data-scene="bright"] {
+  background: var(--sr-grad-glass-bright);
+}
+
+/* ---------- Continuous curvature on large cards (progressive enhancement) ---------- */
+@supports (corner-shape: squircle) {
+  .morph-shell.hud,
+  .now-disc-shell.hud,
+  .sr-mini-widget:not(.rail-only) {
+    corner-shape: squircle;
+    border-radius: calc(20px * 1.715);
+  }
+}
+.sr-line-glass,
+.sr-mini-line-glass,
+.sr-mini-widget.rail-only,
+.sr-indicator-dot,
+.sr-mini-dot,
+.cover-wrap.spin .cover,
+.sr-mini-cover {
+  corner-shape: round;
+}
+
+/* ---------- Numbers ---------- */
+.score,
+.score small,
+.rolling-score,
+.voters,
+.countdown span,
+.density-marks span,
+.board-entry em,
+.board-count,
+.playback-progress-time,
+.sr-readout-score,
+.sr-readout-votes,
+.sr-readout-time,
+.sr-readout-score-num,
+.sr-readout-votes-num {
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Density curve: >= 2px colored line for OBS 4:2:0 ---------- */
+.density-stroke {
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* ============================================================================
+   Single-line rating (standard + minimal editions share .sr-line)
+   ============================================================================ */
+.sr-line { --sr-mode: 1; font-family: var(--sr-font-overlay); }
+.sr-line-bare { height: 30px; }
+.sr-line-glass {
+  height: 34px;
+  background: var(--sr-grad-glass);
+  corner-shape: round;
+}
+.sr-line-glass[data-scene="bright"],
+.overlay-root[data-scene="bright"] .sr-line-glass { background: var(--sr-grad-glass-bright); }
+.sr-line-bare .sr-track-bg { background: rgba(255, 255, 255, 0.24); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.65); }
+.sr-line-glass .sr-track-bg { background: rgba(255, 255, 255, 0.24); }
+
+/* Independent single line keeps 2px */
+.sr-track-bg,
+.sr-track-fill { height: 2px; margin-top: -1px; }
+
+.sr-track-fill {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.48 + 0.12 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 1) * 100%)) 0%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.495 + 0.128 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 1) * 100%)) 12.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.533 + 0.148 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 1) * 100%)) 25%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.588 + 0.177 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 1) * 100%)) 37.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.65 + 0.21 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 1) * 100%)) 50%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.712 + 0.243 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 1) * 100%)) 62.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.767 + 0.272 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 1) * 100%)) 75%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.805 + 0.292 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 1) * 100%)) 87.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.82 + 0.3 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 1) * 100%)) 100%);
+  /* two-layer track glow; no second low-score opacity on top of the gradient */
+  box-shadow:
+    0 0 calc(2px + 2px * var(--lum, 0)) color-mix(in srgb, var(--sr-light) calc(var(--sr-mode, 1) * (0.14 + 0.24 * var(--lum, 0)) * 100%), transparent),
+    0 0 calc(6px + 8px * var(--lum, 0)) color-mix(in srgb, var(--sr-light) calc(var(--sr-mode, 1) * (0.05 + 0.17 * var(--lum, 0)) * 100%), transparent);
+  opacity: var(--sr-enter, 1);
+}
+.sr-line.sr-standalone .sr-track-fill { opacity: var(--sr-enter, 1); }
+
+/* White dot: core + two-layer glow (near + far) */
+.sr-indicator-dot {
+  width: calc(6px + 2.5px * var(--sr-mode, 1));
+  height: calc(6px + 2.5px * var(--sr-mode, 1));
+  transform: translate(-50%, -50%);
+  background: transparent;
+  box-shadow: none;
+  isolation: isolate;
+}
+.sr-indicator-dot::before,
+.sr-indicator-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.sr-indicator-dot::before {
+  z-index: 0;
+  box-shadow:
+    0 0 calc((1 - var(--sr-mode, 1)) * 2px + var(--sr-mode, 1) * (2px + 3px * var(--lum, 0))) rgba(240, 255, 250, calc((1 - var(--sr-mode, 1)) * 0.18 + var(--sr-mode, 1) * (0.26 + 0.42 * var(--lum, 0)))),
+    0 0 calc(8px + 12px * var(--lum, 0)) color-mix(in srgb, var(--sr-light) calc(var(--sr-mode, 1) * (0.08 + 0.32 * var(--lum, 0)) * 100%), transparent),
+    0 1px 3px rgba(0, 0, 0, 0.62);
+}
+.sr-indicator-dot::after {
+  z-index: 1;
+  background: rgba(255, 255, 255, calc((1 - var(--sr-mode, 1)) * 0.78 + var(--sr-mode, 1) * (0.68 + 0.32 * var(--lum, 0))));
+}
+
+/* Rocket brightness capped at 1.00 (was up to 1.08). Warm flame untouched. */
+.sr-indicator-rocket-glyph {
+  filter:
+    brightness(calc(0.68 + 0.32 * var(--lum, 0)))
+    drop-shadow(0 0 calc(3px + 9px * var(--lum, 0)) rgba(196, 244, 236, calc(0.18 + 0.62 * var(--lum, 0))));
+}
+
+/* Readout */
+.sr-readout { gap: 6px; text-shadow: var(--sr-text-shadow); }
+.sr-readout-score {
+  display: inline-block;
+  min-width: 3.6ch;
+  text-align: right;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--sr-text-primary);
+}
+.sr-readout-votes {
+  display: inline-block;
+  min-width: 4.5em;
+  text-align: right;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--sr-text-muted);
+}
+.sr-line-bare .sr-readout { text-shadow: var(--sr-text-shadow); }
+.overlay-root[data-scene="bright"] .sr-line-bare > .sr-readout { position: relative; isolation: isolate; }
+.overlay-root[data-scene="bright"] .sr-line-bare > .sr-readout::before {
+  content: "";
+  position: absolute;
+  inset: -2px -5px;
+  z-index: -1;
+  border-radius: 8px;
+  background: rgba(16, 19, 27, 0.90);
+  pointer-events: none;
+}
+
+/* ============================================================================
+   Minimal edition — single unified morphing widget (.sr-mini-*)
+   --sr-mode: 0 = playback, 1 = rating (driven per frame, spring k=400 c=40)
+   ============================================================================ */
+.sr-mini-rail { --sr-mode: 0; }
+.sr-mini-widget {
+  color: var(--sr-text-primary);
+  background: var(--sr-grad-glass);
+}
+.sr-mini-widget.sr-mini-shell-line-bare.rail-only { background: transparent; }
+.sr-mini-title { color: var(--sr-text-primary); }
+.sr-mini-lyric { color: var(--sr-text-secondary); }
+.sr-mini-widget[data-scene="bright"] .sr-mini-lyric,
+.sr-mini-widget[data-scene="bright"] .sr-readout-time,
+.sr-mini-widget[data-scene="bright"] .sr-readout-votes-num { color: var(--sr-text-secondary); }
+
+/* Sizes: A 30px, B 34px to fit the indicator */
+.sr-mini-line-bare { height: 30px; }
+.sr-mini-line-glass {
+  height: 34px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
+}
+
+/* Track: 2px playback -> 3px rating, continuous via --sr-mode */
+.sr-mini-track {
+  height: calc(2px + 1px * var(--sr-mode, 0));
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  transition: none;
+  overflow: visible;
+}
+.sr-mini-rail[data-mode="rating"] .sr-mini-track { height: calc(2px + 1px * var(--sr-mode, 0)); }
+
+.sr-mini-fill {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.48 + 0.12 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 0%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.495 + 0.128 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 12.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.533 + 0.148 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 25%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.588 + 0.177 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 37.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.65 + 0.21 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 50%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.712 + 0.243 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 62.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.767 + 0.272 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 75%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.805 + 0.292 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 87.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.82 + 0.3 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 100%);
+  box-shadow:
+    0 0 calc(2px + 2px * var(--lum, 0)) color-mix(in srgb, var(--sr-light) calc(var(--sr-mode, 0) * (0.14 + 0.24 * var(--lum, 0)) * 100%), transparent),
+    0 0 calc(6px + 8px * var(--lum, 0)) color-mix(in srgb, var(--sr-light) calc(var(--sr-mode, 0) * (0.05 + 0.17 * var(--lum, 0)) * 100%), transparent);
+  transition: none;
+}
+.sr-mini-rail[data-mode="rating"] .sr-mini-fill {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.48 + 0.12 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 0%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.495 + 0.128 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 12.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.533 + 0.148 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 25%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.588 + 0.177 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 37.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.65 + 0.21 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 50%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.712 + 0.243 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 62.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.767 + 0.272 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 75%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.805 + 0.292 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 87.5%,
+    color-mix(in srgb, rgba(255, 255, 255, 0.46), color-mix(in srgb, var(--sr-light) calc((0.82 + 0.3 * var(--lum, 0)) * 100%), transparent) calc(var(--sr-mode, 0) * 100%)) 100%);
+  box-shadow:
+    0 0 calc(2px + 2px * var(--lum, 0)) color-mix(in srgb, var(--sr-light) calc(var(--sr-mode, 0) * (0.14 + 0.24 * var(--lum, 0)) * 100%), transparent),
+    0 0 calc(6px + 8px * var(--lum, 0)) color-mix(in srgb, var(--sr-light) calc(var(--sr-mode, 0) * (0.05 + 0.17 * var(--lum, 0)) * 100%), transparent);
+}
+
+/* Dot: 6px playback -> 8.5px rating, two-layer glow */
+.sr-mini-dot {
+  width: calc(6px + 2.5px * var(--sr-mode, 0));
+  height: calc(6px + 2.5px * var(--sr-mode, 0));
+  background: transparent;
+  box-shadow: none;
+  isolation: isolate;
+  transition: none;
+}
+.sr-mini-rail[data-mode="rating"] .sr-mini-dot {
+  width: calc(6px + 2.5px * var(--sr-mode, 0));
+  height: calc(6px + 2.5px * var(--sr-mode, 0));
+  background: transparent;
+  box-shadow: none;
+}
+.sr-mini-dot::before,
+.sr-mini-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.sr-mini-dot::before {
+  z-index: 0;
+  box-shadow:
+    0 0 calc((1 - var(--sr-mode, 0)) * 2px + var(--sr-mode, 0) * (2px + 3px * var(--lum, 0))) rgba(240, 255, 250, calc((1 - var(--sr-mode, 0)) * 0.18 + var(--sr-mode, 0) * (0.26 + 0.42 * var(--lum, 0)))),
+    0 0 calc(8px + 12px * var(--lum, 0)) color-mix(in srgb, var(--sr-light) calc(var(--sr-mode, 0) * (0.08 + 0.32 * var(--lum, 0)) * 100%), transparent),
+    0 1px 3px rgba(0, 0, 0, 0.62);
+}
+.sr-mini-dot::after {
+  z-index: 1;
+  background: rgba(255, 255, 255, calc((1 - var(--sr-mode, 0)) * 0.78 + var(--sr-mode, 0) * (0.68 + 0.32 * var(--lum, 0))));
+}
+
+/* Rocket glyph brightness: playback 0.80 kept, rating .68 -> 1.00 (cap). Warm flame untouched. */
+.sr-mini-rocket-glyph {
+  filter: brightness(calc((1 - var(--sr-mode, 0)) * 0.8 + var(--sr-mode, 0) * (0.68 + 0.32 * var(--lum, 0))));
+  transition: none;
+}
+.sr-mini-rail[data-mode="rating"] .sr-mini-rocket-glyph {
+  filter:
+    brightness(calc((1 - var(--sr-mode, 0)) * 0.8 + var(--sr-mode, 0) * (0.68 + 0.32 * var(--lum, 0))))
+    drop-shadow(0 0 calc(4px + 10px * var(--lum, 0)) rgba(196, 244, 236, calc(var(--sr-mode, 0) * (0.20 + 0.62 * var(--lum, 0)))));
+}
+
+/* Readout slot: >= 112px, grows automatically; APCA text */
+.sr-readout-slot {
+  min-width: 112px;
+  width: max-content;
+  height: 22px;
+  text-shadow: var(--sr-text-shadow);
+}
+.sr-readout-layer { gap: 6px; }
+.sr-readout-time {
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--sr-text-muted);
+  text-align: right;
+}
+.sr-readout-score-num {
+  display: inline-block;
+  min-width: 3.6ch;
+  text-align: right;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--sr-text-primary);
+  text-shadow: inherit;
+}
+.sr-readout-votes-num {
+  display: inline-block;
+  min-width: 4.5em;
+  text-align: right;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--sr-text-muted);
+}

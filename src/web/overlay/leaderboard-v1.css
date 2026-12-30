@@ -1,0 +1,247 @@
+/* ============================================================================
+   SongRate · Leaderboard v1 (Stage 3 original proposal, 视觉设计 2026-12-30)
+   Source: /workspace/design-system/stage3-original/songrate-leaderboard-v1-spec.md
+   Loaded after overlay.css + unify-overlay.css. Only the leaderboard module
+   (.lbv1-*) is touched; every other widget keeps the CSS unification v2 look.
+   ============================================================================ */
+
+@font-face {
+  font-family: "Shippori Mincho";
+  src: url("/assets/fonts/shippori-mincho-medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/assets/fonts/jetbrains-mono-variable.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+.lbv1-stage {
+  --lbv1-ink: rgba(248, 251, 255, 0.94);
+  --lbv1-ink2: rgba(232, 240, 248, 0.85);
+  --lbv1-ink3: rgba(220, 232, 244, 0.78);
+  --lbv1-mint: #b6eee0;
+  --lbv1-line: rgba(255, 255, 255, 0.08);
+  font-synthesis: none;
+}
+
+/* Glass: dark scene rgba(14,18,28,.72); bright scene .86 + 35% black scrim. */
+.overlay-root:not(.style-light-frost) .lbv1-panel.hud {
+  background: rgba(14, 18, 28, 0.72);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    0 1px 2px rgba(0, 0, 0, 0.28),
+    0 18px 40px rgba(0, 0, 0, 0.32);
+}
+.overlay-root[data-scene="bright"]:not(.style-light-frost) .lbv1-panel.hud {
+  background:
+    linear-gradient(rgba(14, 18, 28, 0.86), rgba(14, 18, 28, 0.86)),
+    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35));
+}
+@supports (corner-shape: squircle) {
+  .lbv1-panel.hud { corner-shape: squircle; }
+  .lbv1-lead { corner-shape: squircle; border-radius: calc(12px * 1.715); }
+}
+
+/* Card padding 10px (concentric: outer 22 - pad 10 = inner 12). */
+.lbv1-panel .morph-body {
+  height: auto;
+  padding: 10px;
+}
+
+/* Header: mint status dot + title + LIVE, TOP n on the right. */
+.lbv1-head {
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 0;
+  padding: 12px 8px;
+}
+.lbv1-head-l {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.lbv1-dot {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lbv1-mint);
+  box-shadow: 0 0 4.6px rgba(240, 255, 250, 0.64), 0 0 18.4px rgba(182, 238, 224, 0.36);
+}
+.overlay-root .lbv1-title {
+  font-family: "LXGW WenKai", "Shippori Mincho", serif;
+  font-weight: 400;
+  font-size: 22px;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  color: var(--lbv1-ink);
+  text-transform: none;
+}
+.lbv1-live {
+  font-family: "Nunito", "LXGW WenKai", sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.14em;
+  color: var(--lbv1-ink2);
+}
+.overlay-root .lbv1-top {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 500;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: var(--lbv1-ink3);
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+
+/* Rows: 4/8px grid, rank 32px / score 68px columns, 8px gaps. */
+.lbv1-list { display: flex; flex-direction: column; gap: 0; }
+.overlay-root .lbv1-row.board-entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 68px;
+  column-gap: 8px;
+  align-items: center;
+  min-width: 0;
+  min-height: 84px;
+  padding: 10px 8px 12px;
+  font-size: 28px;
+}
+.lbv1-row + .lbv1-row { border-top: 1px solid var(--lbv1-line); }
+.lbv1-lead {
+  border-radius: 12px;
+  background: rgba(182, 238, 224, 0.07);
+  padding-bottom: 16px;
+}
+.lbv1-lead + .lbv1-row { border-top: 0; }
+
+.overlay-root:not(.style-light-frost) .lbv1-row .lbv1-rank,
+.overlay-root .lbv1-row .lbv1-rank {
+  width: 32px;
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1;
+  text-align: center;
+  color: var(--lbv1-ink2);
+}
+.overlay-root:not(.style-light-frost) .lbv1-lead .lbv1-rank,
+.overlay-root .lbv1-lead .lbv1-rank { color: var(--lbv1-mint); }
+
+.lbv1-meta {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.overlay-root .lbv1-song.board-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.25;
+  color: var(--lbv1-ink);
+}
+.lbv1-artist {
+  min-width: 0;
+  min-height: 24px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--lbv1-ink2);
+}
+
+/* Per-script fonts */
+.lbv1-jp { font-family: "Shippori Mincho", "LXGW WenKai", serif; font-weight: 500; letter-spacing: 0.02em; }
+.lbv1-cn { font-family: "LXGW WenKai", "Shippori Mincho", serif; font-weight: 400; letter-spacing: 0.04em; }
+.lbv1-en { font-family: "Nunito", "LXGW WenKai", sans-serif; font-weight: 700; }
+.lbv1-artist .lbv1-en { font-weight: 600; }
+.lbv1-song .lbv1-jp + .lbv1-en,
+.lbv1-song .lbv1-cn + .lbv1-en,
+.lbv1-song .lbv1-en + .lbv1-jp,
+.lbv1-song .lbv1-en + .lbv1-cn,
+.lbv1-song .lbv1-jp + .lbv1-cn,
+.lbv1-song .lbv1-cn + .lbv1-jp { margin-left: 0.18em; }
+
+.lbv1-scorebox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  width: 68px;
+}
+.overlay-root .lbv1-row .lbv1-score {
+  font-family: "JetBrains Mono", monospace;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--lbv1-ink);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.lbv1-votes {
+  font-family: "JetBrains Mono", "LXGW WenKai", monospace;
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--lbv1-ink3);
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+.lbv1-votes-cn { font-family: "LXGW WenKai", serif; font-weight: 400; margin-left: 0.2em; }
+.lbv1-votes-en { font-family: "Nunito", sans-serif; font-weight: 600; font-size: 14px; margin-left: 0.3em; }
+
+/* #1 only: 2px mint hairline with the two-layer glow (lum = (9.6/10)^1.25 ≈ 0.9503). */
+.lbv1-hair {
+  margin-top: 6px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.10);
+}
+.lbv1-hair > i {
+  display: block;
+  height: 2px;
+  border-radius: 999px;
+  background: #b6eee0;
+  box-shadow:
+    0 0 3.90px rgba(215, 246, 238, 0.368),
+    0 0 13.60px rgba(182, 238, 224, 0.212);
+}
+
+.overlay-root .lbv1-list .board-empty {
+  padding: 8px;
+  font-family: "LXGW WenKai", "Nunito", sans-serif;
+  font-size: 18px;
+  color: var(--lbv1-ink2);
+}
+
+/* light-frost keeps its own light card and dark text; only layout/type scale apply. */
+.style-light-frost .lbv1-title,
+.style-light-frost .lbv1-song.board-title,
+.style-light-frost .lbv1-row .lbv1-score { color: #171922; }
+.style-light-frost .lbv1-live,
+.style-light-frost .lbv1-artist,
+.style-light-frost .lbv1-row .lbv1-rank { color: rgba(23, 25, 34, 0.78); }
+.style-light-frost .lbv1-top,
+.style-light-frost .lbv1-votes { color: rgba(23, 25, 34, 0.70); }
+.style-light-frost .lbv1-lead .lbv1-rank { color: #0f7a52; }
+.style-light-frost .lbv1-dot { background: #0f7a52; box-shadow: none; }
+.style-light-frost .lbv1-lead { background: rgba(15, 122, 82, 0.07); }
+.style-light-frost .lbv1-hair > i { background: #0f7a52; box-shadow: none; }
+.style-light-frost .lbv1-row + .lbv1-row { border-top-color: rgba(23, 25, 34, 0.10); }
