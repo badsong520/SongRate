@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SongRate Companion</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="panel">
+    <header class="top">
+      <div class="brand">
+        <img src="icons/icon48.png" width="28" height="28" alt="" />
+        <div>
+          <h1>SongRate Companion</h1>
+          <p>极简伴侣</p>
+        </div>
+      </div>
+      <span id="pill" class="pill off">未检测到 SongRate</span>
+    </header>
+
+    <section class="card">
+      <label class="label" for="port">本地端口</label>
+      <input id="port" type="number" min="1" max="65535" inputmode="numeric" value="8787" />
+    </section>
+
+    <section class="card toggles">
+      <label class="row">
+        <span>直播间弹幕直推（抖音 / TikTok）</span>
+        <input id="chatEnabled" type="checkbox" checked />
+        <i class="switch" aria-hidden="true"></i>
+      </label>
+      <label class="row">
+        <span>网页音乐实时同步</span>
+        <input id="musicEnabled" type="checkbox" checked />
+        <i class="switch" aria-hidden="true"></i>
+      </label>
+    </section>
+
+    <section class="card status">
+      <div class="status-line">
+        <span class="k">当前同步</span>
+        <span id="song" class="v">暂无歌曲</span>
+      </div>
+      <div class="status-line">
+        <span class="k">本次已推送弹幕</span>
+        <span id="chatCount" class="v num">0</span>
+      </div>
+      <a id="consoleLink" class="cta" href="http://127.0.0.1:8787/dashboard" target="_blank" rel="noreferrer">打开控制台</a>
+    </section>
+
+    <section class="diagnostics">
+      <button id="diagnoseButton" class="diagnose-button" type="button" aria-expanded="false" aria-controls="diagnosticBox">检测当前页面</button>
+      <div id="diagnosticBox" class="diagnostic-box" role="status" aria-live="polite" hidden></div>
+    </section>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

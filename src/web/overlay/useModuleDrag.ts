@@ -20,6 +20,7 @@ import {
   type ModuleLayout,
 } from "./moduleLayout";
 import { createSpring, stepSpring, type SpringState } from "./spring";
+import { fitOverlayModule } from "../../shared/livePreview";
 
 const DRAG_THRESHOLD = 4;
 const UNDOCK_PX = 56;
@@ -101,6 +102,9 @@ export function useModuleDrag(options: {
   const onActivateRef = useRef(options.onActivate);
   const persistPositionsRef = useRef(options.persistPositions !== false);
   const scalesRef = useRef(options.scales ?? {});
+  const positionRef = useRef(options.position);
+  positionRef.current = options.position;
+  const visibleRef = useRef<Partial<Record<OverlayModuleId, { x: number; y: number; scale: number }>>>({});
   const savedKey = JSON.stringify(normalizeModulePositions(options.saved ?? EMPTY_MODULE_POSITIONS));
   placementsRef.current = placements;
   scaleRef.current = options.scale;
@@ -123,8 +127,46 @@ export function useModuleDrag(options: {
     const el = anchors.current[id];
     const item = motion.current[id];
     if (!el || !item) return;
-    const scale = scaleRef.current * (scalesRef.current[id] ?? 1) * item.lift.value;
-    el.style.transform = `translate3d(${item.x.value.toFixed(2)}px, ${item.y.value.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+    let scale = scaleRef.current * (scalesRef.current[id] ?? 1) * item.lift.value;
+    let x = item.x.value;
+    let y = item.y.value;
+    const widget = el.querySelector<HTMLElement>(":scope > .sr-mini-widget");
+    if (widget && widget.offsetWidth > 0 && widget.offsetHeight > 0) {
+      const fitted = fitOverlayModule({
+        x, y, scale,
+        width: widget.offsetWidth,
+        height: widget.offsetHeight,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        position: positionRef.current,
+        isDefault: !placementsRef.current[id] && !dragRef.current,
+        dockSide: dragRef.current ? null : placementsRef.current[id]?.dockSide,
+      });
+      x = fitted.x;
+      y = fitted.y;
+      scale = fitted.scale;
+      visibleRef.current[id] = { x, y, scale };
+      const bubbles = el.querySelector<HTMLElement>(".sr-mini-bubbles");
+      if (bubbles) {
+        const above = y / scale;
+        const below = (window.innerHeight - y) / scale - widget.offsetHeight;
+        const compactBubbles = above < 165;
+        const flipBubbles = compactBubbles && above < 65 && below > above;
+        bubbles.classList.toggle("is-compact", compactBubbles);
+        if (flipBubbles) {
+          // Place bubbles below widgets that sit near the top, keeping text upright.
+          const flipFit = Math.max(0.05, Math.min(1, below / 120));
+          bubbles.style.transformOrigin = "center bottom";
+          bubbles.style.transform = "translateY(" + widget.offsetHeight + "px) scale(" + flipFit.toFixed(4) + ", " + (-flipFit).toFixed(4) + ")";
+        } else {
+          const bubbleFit = Math.max(0.05, Math.min(1, above / (compactBubbles ? 110 : 165)));
+          bubbles.style.transformOrigin = "center bottom";
+          bubbles.style.transform = bubbleFit < 1 ? "scale(" + bubbleFit.toFixed(4) + ")" : "";
+        }
+        bubbles.classList.toggle("is-below", flipBubbles);
+      }
+    }
+    el.style.transform = "translate3d(" + x.toFixed(2) + "px, " + y.toFixed(2) + "px, 0) scale(" + scale.toFixed(4) + ")";
   };
 
   const paintAll = () => {
@@ -235,6 +277,25 @@ export function useModuleDrag(options: {
     paintAll();
   });
 
+  const observedWidget = useRef<HTMLElement | null>(null);
+  const observer = useRef<ResizeObserver | null>(null);
+  const paintRef = useRef(paintAll);
+  paintRef.current = paintAll;
+  useLayoutEffect(() => {
+    const widget = anchors.current.nowPlaying?.querySelector<HTMLElement>(":scope > .sr-mini-widget") ?? null;
+    if (widget === observedWidget.current) return;
+    observer.current?.disconnect();
+    observedWidget.current = widget;
+    if (widget && typeof ResizeObserver !== "undefined") {
+      observer.current = new ResizeObserver(() => paintRef.current());
+      observer.current.observe(widget);
+    }
+  });
+  useEffect(() => () => {
+    observer.current?.disconnect();
+    observedWidget.current = null;
+  }, []);
+
   useEffect(() => () => {
     dragRef.current?.stop();
     if (frame.current) window.cancelAnimationFrame(frame.current);
@@ -292,6 +353,13 @@ export function useModuleDrag(options: {
     if (!target?.closest(".hud, .now-disc")) return;
     dragRef.current?.stop();
     const item = motion.current[id];
+    const visible = visibleRef.current[id];
+    if (visible) {
+      item.x.value = visible.x;
+      item.y.value = visible.y;
+      item.targetX = visible.x;
+      item.targetY = visible.y;
+    }
     const session: DragSession = {
       id,
       pointerId: event.pointerId,

@@ -45,10 +45,28 @@ const STRICT_RE =
 const LOOSE_RE =
   /(?:^|[^\d.])(\d+(?:\.\d+)?)(?:\s*(?:分|\/\s*10))?(?:$|[^\d.])/;
 
+/**
+ * Prefix mode: only explicit scores count, so casual chat numbers ("1", "666" -> out of range, "8") are ignored.
+ * Accepted: "#8", "＃8.5", "8分", "评分8", "打分8.5", "评分：8", "score 8", "8/10".
+ */
+const PREFIX_RE =
+  /^\s*(?:(?:#|＃)\s*(\d+(?:\.\d+)?)|(?:打分|评分|score)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(?:分|\/\s*10|points?)?|(\d+(?:\.\d+)?)\s*(?:分|\/\s*10))\s*$/i;
+
+export function parsePrefixScore(text: string, settings: RatingSettings): ParsedScore {
+  const m = text.match(PREFIX_RE);
+  const raw = m?.[1] ?? m?.[2] ?? m?.[3];
+  if (!raw) return { ok: false, score: null, reason: "not-a-score" };
+  return validate(Number(raw), settings);
+}
+
 export function parseScore(message: string, settings: RatingSettings): ParsedScore {
   const text = normalizeScoreText(message);
   if (!text) {
     return { ok: false, score: null, reason: "empty" };
+  }
+
+  if (settings.scoreTriggerMode === "prefix") {
+    return parsePrefixScore(text, settings);
   }
 
   const strict = text.match(STRICT_RE);

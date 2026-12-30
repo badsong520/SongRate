@@ -112,6 +112,7 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
     previousAppearance,
   );
   if (next.rating.scoreStep !== 0.5) next.rating.scoreStep = 1;
+  next.rating.scoreTriggerMode = next.rating.scoreTriggerMode === "prefix" ? "prefix" : "any-number";
   next.rating.ratingTimingMode = normalizeRatingTimingMode(
     next.rating.ratingTimingMode,
     normalizeRatingTimingMode(base.rating.ratingTimingMode),
@@ -143,6 +144,7 @@ const CONNECTION_STRING_KEYS = [
   "douyinWsUrl",
   "douyinRoomId",
   "nowPlayingUrl",
+  "smtcPreferredApp",
 ] as const;
 
 /** Keep every connection field a string so null/objects from PUT /api/settings cannot crash startup. */
@@ -154,8 +156,9 @@ function normalizeConnections(
   for (const key of CONNECTION_STRING_KEYS) {
     if (typeof next[key] === "string") continue;
     const fallback = typeof previous[key] === "string" ? previous[key] : DEFAULT_SETTINGS.connections[key];
-    next[key] = fallback;
+    next[key] = typeof fallback === "string" ? fallback : "";
   }
+  next.smtcIgnoreBrowsers = typeof next.smtcIgnoreBrowsers === "boolean" ? next.smtcIgnoreBrowsers : true;
   return next;
 }
 

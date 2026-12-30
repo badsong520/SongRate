@@ -1,6 +1,6 @@
 # SongRate Minimal Edition
 
-> ⚠️ **Demo 测试版 / Demo Preview (`v0.1.0-minimal-demo`)**: Early preview build for testing and feedback.
+> ⚠️ **Demo 2 测试版 / Demo 2 Pre-release (`v0.2.0-minimal-demo`)**: Early preview build for testing and feedback.
 
 **SongRate Minimal Edition** distills live song rating into **one unified, low-intrusion OBS widget** with zero leaderboard clutter:
 

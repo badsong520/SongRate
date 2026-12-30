@@ -31,6 +31,7 @@ export function MorphingRail({
   votesLabel,
   accent,
   idleReturnMs = DEFAULT_IDLE_RETURN_MS,
+  idle = false,
   onModeChange,
 }: {
   variant: "line-bare" | "line-glass";
@@ -44,6 +45,8 @@ export function MorphingRail({
   votesLabel: string;
   accent?: string;
   idleReturnMs?: number;
+  /** No song connected: calm static 0:00 / 0:00 resting line at 0%. */
+  idle?: boolean;
   onModeChange?: (mode: RailMode) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -77,6 +80,7 @@ export function MorphingRail({
     latestVoteAt,
     votesLabel,
     idleReturnMs,
+    idle,
   });
   latestProps.current = {
     playback,
@@ -87,6 +91,7 @@ export function MorphingRail({
     latestVoteAt,
     votesLabel,
     idleReturnMs,
+    idle,
   };
 
   useEffect(() => {
@@ -141,7 +146,9 @@ export function MorphingRail({
       }
 
       if (timeRef.current) {
-        timeRef.current.textContent = formatTimestamp(pbPosMs);
+        timeRef.current.textContent = props.idle || !pb?.track
+          ? "0:00 / 0:00"
+          : `${formatTimestamp(pbPosMs)} / ${formatTimestamp(durationMs)}`;
       }
       if (scoreRef.current) {
         const shownScore = props.average !== null && Number.isFinite(props.average)
@@ -192,7 +199,7 @@ export function MorphingRail({
           className="sr-readout-layer sr-readout-time"
           data-active={mode === "playback" ? "true" : "false"}
         >
-          <span ref={timeRef}>00:00</span>
+          <span ref={timeRef}>{idle ? "0:00 / 0:00" : "00:00"}</span>
         </span>
         <span
           className="sr-readout-layer sr-readout-rating"

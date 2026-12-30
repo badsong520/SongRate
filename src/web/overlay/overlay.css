@@ -1495,3 +1495,26 @@ html, body, #root { margin: 0; width: 100%; height: 100%; background: transparen
   font-weight: 500;
   color: rgba(182, 238, 224, 0.82);
 }
+
+.overlay-root.black-bg {
+  width: 100vw;
+  height: 100vh;
+  background: #000000 !important;
+}
+
+.sr-mini-bubbles.is-compact .vote-chip {
+  bottom: -8px;
+  right: calc(8px + var(--slot, 0) * 44px);
+  width: 34px;
+  height: 34px;
+  z-index: 8;
+}
+.sr-mini-bubbles.is-below .vote-chip-core {
+  transform: scale(var(--bubble-scale, 1), calc(-1 * var(--bubble-scale, 1)));
+}
+
+/* Honest idle state: vinyl disc + 「无」 placeholders, calm resting rail. */
+.sr-mini-widget.is-idle .sr-mini-title,
+.sr-mini-widget .sr-mini-lyric.is-empty {
+  opacity: 0.55;
+}

@@ -1,13 +1,14 @@
-import { parseLiveUrl } from "../shared/liveUrlParser.js";
+import { detectShortLiveLink, parseLiveUrl, shortLiveLinkHint } from "../shared/liveUrlParser.js";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { WebSocketServer, type WebSocket } from "ws";
 import { basename, dirname, join } from "node:path";
 import { buildOverlayUrl } from "../shared/overlayUrl.js";
 import type { ChatEvent, LiveState, ScoreLogItem } from "../shared/types.js";
+import { AdapterSessionGuard } from "./chat/adapterGuard.js";
 import { BilibiliChatAdapter } from "./chat/bilibili.js";
 import { DouyinBridgeAdapter, buildDouyinWsUrl } from "./chat/douyin.js";
 import { normalizeChatPayload } from "./chat/normalize.js";
@@ -18,6 +19,7 @@ import { TwitchChatAdapter } from "./chat/twitch.js";
 import { LiveHub } from "./hub.js";
 import { AutoMusicSource } from "./music/auto.js";
 import { DemoMusicSource } from "./music/demo.js";
+import { IdleMusicSource } from "./music/idle.js";
 import { LyricsProvider } from "./music/lyricsProvider.js";
 import { NowPlayingMusicSource } from "./music/nowPlaying.js";
 import { WebIngestError, WebIngestMusicAdapter } from "./music/webIngest.js";
@@ -25,6 +27,8 @@ import { SmtcMusicSource } from "./music/smtc.js";
 import type { MusicSource } from "./music/types.js";
 import { RatingEngine, leaderboardToCsv } from "./rating/engine.js";
 import { SettingsStore } from "./settingsStore.js";
+import { exportableSettings, parseSettingsImport, sessionSongsToCsv } from "./settingsBackup.js";
+import { checkForUpdate, readLocalVersion, type VersionCheckResult } from "./versionCheck.js";
 import { LeaderboardStore } from "./leaderboardStore.js";
 import { RuntimeLog } from "./runtimeLog.js";
 import { simulateViewers } from "./simulate.js";
@@ -39,6 +43,8 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.SONGRATE_PORT || 8787);
+/** How many extra ports to try after the requested one when it is occupied (8787 -> up to 8797). */
+export const PORT_FALLBACK_RANGE = 10;
 const HOST = process.env.SONGRATE_HOST || "127.0.0.1";
 
 export interface SongRateApp {
@@ -92,6 +98,8 @@ export async function createSongRateApp(options?: {
   let lastPhase: LiveState["phase"] = "docked";
   let leaderboardVisible = false;
   let leaderboardPeeking = false;
+  /** Actual bound HTTP port (may differ from the requested port after fallback or when port 0 is used). */
+  let boundPort = options?.port ?? PORT;
   let peekTimer: ReturnType<typeof setTimeout> | null = null;
 
   const clearPeekTimer = () => {
@@ -148,6 +156,14 @@ export async function createSongRateApp(options?: {
     next();
   });
 
+  const smtcSelection = () => {
+    const connections = settingsStore.get().connections;
+    return {
+      ignoreBrowsers: connections.smtcIgnoreBrowsers !== false,
+      preferredApp: connections.smtcPreferredApp || "",
+    };
+  };
+
   const musicSourceKey = (settings: { musicSource: string; connections: { nowPlayingUrl: string } }) =>
     `${settings.musicSource}|${settings.connections.nowPlayingUrl}`;
 
@@ -159,15 +175,19 @@ export async function createSongRateApp(options?: {
     if (settings.musicSource === "now-playing") {
       music = new NowPlayingMusicSource(settings.connections.nowPlayingUrl);
     } else if (settings.musicSource === "smtc") {
-      music = new SmtcMusicSource();
+      music = new SmtcMusicSource({ getSelection: smtcSelection });
     } else if (settings.musicSource === "auto") {
       autoMusic = new AutoMusicSource(settings.connections.nowPlayingUrl, demo, demoMode, {
         webIngest,
         lyricsProvider,
+        getSmtcSelection: smtcSelection,
       });
       music = autoMusic;
-    } else {
+    } else if (demoMode) {
       music = demo;
+    } else {
+      // Production: demo tracks (夜航星 / 起风了 ...) only run with SONGRATE_DEMO_MODE=1; otherwise stay idle.
+      music = new IdleMusicSource();
     }
     await music.start();
     activeMusicKey = musicSourceKey(settings);
@@ -240,7 +260,7 @@ export async function createSongRateApp(options?: {
       musicStatus: music.getStatus(),
       scoreLog: snap.scoreLog,
       settings: redactSecrets(settings),
-      overlayUrl: overlayUrl(settings, options?.port ?? PORT),
+      overlayUrl: overlayUrl(settings, boundPort),
       demoMode,
       recentMessages: recentFeed.list(),
       lastChatReceivedAt: recentFeed.lastReceivedAt(),
@@ -293,7 +313,7 @@ export async function createSongRateApp(options?: {
   });
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, name: "songrate", version: "0.1.0-minimal-demo" });
+    res.json({ ok: true, name: "songrate", version: readLocalVersion() });
   });
 
   app.get("/api/state", (_req, res) => {
@@ -362,6 +382,16 @@ export async function createSongRateApp(options?: {
 
   app.post("/api/live/connect-url", async (req, res) => {
     const rawUrl = String(req.body?.url ?? req.body?.input ?? "").trim();
+    const shortLink = detectShortLiveLink(rawUrl);
+    if (shortLink) {
+      res.status(400).json({
+        ok: false,
+        code: "short-link",
+        platform: shortLink,
+        error: shortLiveLinkHint(shortLink, settingsStore.get().language === "en" ? "en" : "zh"),
+      });
+      return;
+    }
     const parsed = parseLiveUrl(rawUrl);
     if (!parsed) {
       res.status(400).json({
@@ -413,18 +443,14 @@ export async function createSongRateApp(options?: {
     }
   });
 
-  app.post("/api/live/disconnect", (req, res) => {
+  app.post("/api/live/disconnect", async (req, res) => {
     const platform = String(req.body?.platform || "").trim();
     if (platform) {
-      adapters.get(platform)?.stop();
-      adapters.delete(platform);
+      await stopAdapter(platform);
       runtimeLog.log("chat.disconnect", { platform });
     } else {
-      for (const [id, adapter] of adapters.entries()) {
-        adapter.stop();
-        runtimeLog.log("chat.disconnect", { platform: id });
-      }
-      adapters.clear();
+      for (const id of adapters.keys()) runtimeLog.log("chat.disconnect", { platform: id });
+      await stopAllAdapters();
     }
     broadcast();
     res.json({ ok: true });
@@ -447,10 +473,9 @@ export async function createSongRateApp(options?: {
     }
   });
 
-  app.post("/api/chat/disconnect", (req, res) => {
+  app.post("/api/chat/disconnect", async (req, res) => {
     const platform = String(req.body?.platform || "");
-    adapters.get(platform)?.stop();
-    adapters.delete(platform);
+    await stopAdapter(platform);
     runtimeLog.log("chat.disconnect", { platform });
     broadcast();
     res.json({ ok: true });
@@ -579,6 +604,92 @@ export async function createSongRateApp(options?: {
     res.json({ ok: true, leaderboardVisible, state: currentState() });
   });
 
+  // ---- Demo 2: update check, settings backup/restore, session CSV ----
+  let versionCache: { at: number; result: VersionCheckResult } | null = null;
+  app.get("/api/version/check", async (req, res) => {
+    const force = String(req.query.force || "") === "1";
+    if (!force && versionCache && Date.now() - versionCache.at < 10 * 60_000) {
+      res.json(versionCache.result);
+      return;
+    }
+    const result = await checkForUpdate({ currentVersion: readLocalVersion() });
+    if (!result.offline) versionCache = { at: Date.now(), result };
+    res.setHeader("Cache-Control", "no-store");
+    res.json(result);
+  });
+
+  app.get("/api/settings/export", (_req, res) => {
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="songrate-minimal-settings.json"');
+    res.setHeader("Cache-Control", "no-store");
+    res.send(JSON.stringify(exportableSettings(settingsStore.get(), readLocalVersion()), null, 2));
+  });
+
+  app.post("/api/settings/import", async (req, res) => {
+    const parsed = parseSettingsImport(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ ok: false, error: parsed.error });
+      return;
+    }
+    const next = settingsStore.update(parsed.patch);
+    engine.updateSettings(next.rating);
+    if (musicSourceKey(next) !== activeMusicKey) {
+      await applyMusicSource();
+    } else if (next.musicSource === "demo") {
+      demo.setAutoAdvance(next.demoAutoAdvanceSec);
+    }
+    runtimeLog.log("settings.import", { keys: Object.keys(parsed.patch) });
+    broadcast();
+    res.json({ ok: true, settings: redactSecrets(next) });
+  });
+
+  app.get("/api/session/export.csv", (_req, res) => {
+    const entries = engine.exportLeaderboard();
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="songrate-session-songs.csv"');
+    res.setHeader("Cache-Control", "no-store");
+    res.send(sessionSongsToCsv(entries));
+  });
+
+  app.get("/api/logs/export", (req, res) => {
+    // Runtime logs contain viewer chat. Unlike the music bridge, keep this endpoint same-origin.
+    res.removeHeader("Access-Control-Allow-Origin");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+
+    const requestHost = req.headers.host ?? "";
+    let hostname = "";
+    try {
+      hostname = new URL(`http://${requestHost}`).hostname.toLowerCase();
+    } catch {
+      // Reject malformed hosts below.
+    }
+    const configuredHost = HOST.includes(":") && !HOST.startsWith("[") ? `[${HOST}]` : HOST.toLowerCase();
+    const localHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
+    if (configuredHost && configuredHost !== "0.0.0.0" && configuredHost !== "[::]") localHosts.add(configuredHost);
+
+    const originHeader = req.headers.origin;
+    const fetchSite = req.headers["sec-fetch-site"];
+    const expectedOrigin = `${req.protocol}://${requestHost}`;
+    if (
+      !localHosts.has(hostname) ||
+      (fetchSite !== undefined && fetchSite !== "same-origin" && fetchSite !== "none") ||
+      (originHeader !== undefined && originHeader !== expectedOrigin)
+    ) {
+      res.status(403).json({ ok: false, error: "Log export is only available from the local dashboard" });
+      return;
+    }
+
+    try {
+      const paths = [runtimeLog.filePath + ".2", runtimeLog.filePath + ".1", runtimeLog.filePath];
+      const content = paths.filter((path) => existsSync(path)).map((path) => readFileSync(path, "utf8")).join("");
+      res.setHeader("Content-Disposition", 'attachment; filename="songrate-runtime.log"');
+      res.type("text/plain; charset=utf-8").send(content);
+    } catch {
+      res.status(500).json({ ok: false, error: "Unable to read runtime logs" });
+    }
+  });
+
   app.get("/api/leaderboard/export", (req, res) => {
     const format = String(req.query.format || "json");
     const entries = engine.exportLeaderboard();
@@ -649,29 +760,60 @@ export async function createSongRateApp(options?: {
     });
   });
 
+  const adapterGuard = new AdapterSessionGuard();
+
+  async function stopAdapter(platform: string): Promise<void> {
+    // Invalidate first so any in-flight callback from this adapter is ignored immediately.
+    adapterGuard.end(platform);
+    const existing = adapters.get(platform);
+    adapters.delete(platform);
+    if (!existing) return;
+    try {
+      await existing.stop();
+    } catch {
+      // A failing stop must not block switching rooms.
+    }
+  }
+
+  async function stopAllAdapters(): Promise<void> {
+    adapterGuard.endAll();
+    const ids = [...adapters.keys()];
+    for (const id of ids) await stopAdapter(id);
+  }
+
   async function connectPlatform(
     platform: string,
     connections: ReturnType<SettingsStore["get"]>["connections"],
   ): Promise<void> {
-    adapters.get(platform)?.stop();
+    // One live room at a time: stop every previous platform/room before connecting,
+    // and drop late callbacks from stopped adapters via the generation guard.
+    const previous = [...adapters.keys()];
+    await stopAllAdapters();
+    const switchedFrom = previous.filter((id) => id !== platform);
+    if (switchedFrom.length > 0) runtimeLog.log("chat.switch", { from: switchedFrom, to: platform });
+    const generation = adapterGuard.begin(platform);
+    const guardedIngest = adapterGuard.wrap(platform, generation, ingest);
     let adapter: ChatAdapter | null = null;
-    if (platform === "twitch") adapter = new TwitchChatAdapter(connections.twitchChannel, ingest);
+    if (platform === "twitch") adapter = new TwitchChatAdapter(connections.twitchChannel, guardedIngest);
     if (platform === "bilibili") {
-      adapter = new BilibiliChatAdapter(connections.bilibiliRoomId, ingest, connections.bilibiliSessdata, (event, detail) =>
+      adapter = new BilibiliChatAdapter(connections.bilibiliRoomId, guardedIngest, connections.bilibiliSessdata, (event, detail) =>
         runtimeLog.log(event, detail),
       );
     }
     runtimeLog.log("chat.connect", { platform });
     if (platform === "tiktok") {
-      adapter = new TikTokChatAdapter(connections.tiktokUsername, ingest, connections.tiktokApiKey);
+      adapter = new TikTokChatAdapter(connections.tiktokUsername, guardedIngest, connections.tiktokApiKey);
     }
     if (platform === "douyin") {
       adapter = new DouyinBridgeAdapter(
         buildDouyinWsUrl(connections.douyinWsUrl, connections.douyinRoomId),
-        ingest,
+        guardedIngest,
       );
     }
-    if (!adapter) throw new Error(`Unknown platform ${platform}`);
+    if (!adapter) {
+      adapterGuard.end(platform);
+      throw new Error(`Unknown platform ${platform}`);
+    }
     adapters.set(platform, adapter);
     await adapter.start();
   }
@@ -681,8 +823,8 @@ export async function createSongRateApp(options?: {
 
   const port = options?.port ?? PORT;
   const host = options?.host ?? HOST;
-  try {
-    await new Promise<void>((resolve, reject) => {
+  const listenOnce = (candidate: number) =>
+    new Promise<void>((resolve, reject) => {
       const onError = (error: Error) => {
         server.off("listening", onListening);
         reject(error);
@@ -693,8 +835,33 @@ export async function createSongRateApp(options?: {
       };
       server.once("error", onError);
       server.once("listening", onListening);
-      server.listen(port, host);
+      server.listen(candidate, host);
     });
+  try {
+    // Port fallback: if the requested port is taken by another program, try the next ports
+    // (e.g. 8787 -> 8788..8797). Port 0 (tests) asks the OS for a free port and never falls back.
+    // If the occupant is another SongRate instance, rethrow so startup reopens that dashboard
+    // instead of launching a second copy.
+    const maxFallback = port > 0 ? PORT_FALLBACK_RANGE : 0;
+    let lastError: unknown = null;
+    let listening = false;
+    for (let offset = 0; offset <= maxFallback; offset += 1) {
+      const candidate = port + offset;
+      try {
+        await listenOnce(candidate);
+        listening = true;
+        if (offset > 0) {
+          runtimeLog.log("server.portFallback", { requested: port, bound: candidate });
+          console.log(`端口 ${port} 已被占用，SongRate 已改用端口 ${candidate} / Port ${port} is in use, SongRate is using port ${candidate}`);
+        }
+        break;
+      } catch (error) {
+        lastError = error;
+        if (!isAddrInUse(error) || port <= 0) break;
+        if (await probeSongRate(stateUrl(host, candidate))) break;
+      }
+    }
+    if (!listening) throw lastError;
   } catch (error) {
     clearInterval(interval);
     clearPeekTimer();
@@ -707,7 +874,9 @@ export async function createSongRateApp(options?: {
     throw error;
   }
   const address = server.address();
-  const boundPort = typeof address === "object" && address ? address.port : port;
+  boundPort = typeof address === "object" && address ? address.port : port;
+  // Let launchers (electron/main.cjs) open the dashboard on the port actually bound after fallback.
+  process.env.SONGRATE_BOUND_PORT = String(boundPort);
 
   return {
     port: boundPort,
@@ -767,10 +936,17 @@ function openDashboard(url: string, force = false): void {
 
 async function handleStartupError(error: unknown): Promise<never> {
   if (isAddrInUse(error)) {
-    const healthy = await probeSongRate(stateUrl(HOST, PORT));
-    if (healthy) {
-      const dashboard = dashboardUrl(HOST, PORT);
-      console.log(alreadyRunningMessage(HOST, PORT));
+    // The running instance may itself have fallen back to a later port.
+    let runningPort: number | null = null;
+    for (let offset = 0; offset <= PORT_FALLBACK_RANGE; offset += 1) {
+      if (await probeSongRate(stateUrl(HOST, PORT + offset))) {
+        runningPort = PORT + offset;
+        break;
+      }
+    }
+    if (runningPort !== null) {
+      const dashboard = dashboardUrl(HOST, runningPort);
+      console.log(alreadyRunningMessage(HOST, runningPort));
       openDashboard(dashboard, process.env.SONGRATE_OPEN !== "0");
       process.exit(0);
     }

@@ -151,6 +151,25 @@ export function parseBilibiliDanmaku(payload: unknown): ChatEvent | null {
   };
 }
 
+const DOUYIN_CHAT_TYPES = new Set(["chat", "danmu", "danmaku", "comment", "webcastchatmessage", "message"]);
+const DOUYIN_NON_CHAT_TYPES = new Set([
+  "system",
+  "gift",
+  "like",
+  "member",
+  "enter",
+  "social",
+  "follow",
+  "roomuserseq",
+  "stats",
+  "control",
+  "live_status",
+]);
+
+/**
+ * Parses Douyin chat from the native WebcastChatMessage shape and from common
+ * bridge JSON shapes: { type: "chat", ... }, nested { data: { content } }, etc.
+ */
 export function parseDouyinChat(raw: unknown): ChatEvent | null {
   if (typeof raw === "string") {
     const text = raw.trim();
@@ -164,12 +183,68 @@ export function parseDouyinChat(raw: unknown): ChatEvent | null {
   const obj = asRecord(raw);
   if (!obj) return null;
   if (obj.type === "system" || obj.event === "live_status") return null;
-  if (obj.method !== "WebcastChatMessage") return null;
-  const user = asRecord(obj.user) || asRecord(obj.User);
-  const message = pickString(obj.content, obj.Content);
+
+  const data = asRecord(obj.data) || asRecord(obj.Data);
+  const method = pickString(obj.method, obj.Method).toLowerCase();
+  const type = pickString(obj.type, obj.event, obj.msgType).toLowerCase();
+  const dataType = pickString(data?.type, data?.method).toLowerCase();
+
+  if (method) {
+    if (method !== "webcastchatmessage") return null;
+  } else if (type) {
+    if (DOUYIN_NON_CHAT_TYPES.has(type)) return null;
+    if (!DOUYIN_CHAT_TYPES.has(type)) return null;
+  } else if (dataType && DOUYIN_NON_CHAT_TYPES.has(dataType)) {
+    return null;
+  }
+
+  const message = pickString(
+    obj.content,
+    obj.Content,
+    obj.message,
+    obj.text,
+    obj.msg,
+    obj.comment,
+    data?.content,
+    data?.Content,
+    data?.message,
+    data?.text,
+    data?.comment,
+  );
   if (!message) return null;
-  const username = pickString(user?.nickname, user?.Nickname, "viewer");
-  const userId = keepIdAsString(user?.id, user?.Id, user?.userId) || username;
+
+  // Without any chat marker, only accept payloads that look like a bridge chat message.
+  if (!method && !type && !data) return null;
+
+  const user =
+    asRecord(obj.user) ||
+    asRecord(obj.User) ||
+    asRecord(data?.user) ||
+    asRecord(data?.User) ||
+    asRecord(obj.sender);
+  const username = pickString(
+    user?.nickname,
+    user?.Nickname,
+    user?.name,
+    user?.nickName,
+    obj.nickname,
+    obj.username,
+    obj.userName,
+    data?.nickname,
+    typeof obj.user === "string" ? obj.user : "",
+    "viewer",
+  );
+  const userId =
+    keepIdAsString(
+      user?.id,
+      user?.Id,
+      user?.userId,
+      user?.idStr,
+      user?.secUid,
+      obj.userId,
+      obj.uid,
+      data?.userId,
+    ) || username;
   return {
     platform: "douyin",
     userId,

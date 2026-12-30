@@ -1,6 +1,6 @@
 # SongRate 极简版（Minimal Edition）
 
-> ⚠️ **Demo 测试版（`v0.1.0-minimal-demo`）**：当前为测试预览版，欢迎试用与反馈。
+> ⚠️ **Demo 2 测试版（`v0.2.0-minimal-demo`）**：当前为测试预览版，欢迎试用与反馈。
 
 **SongRate 极简版** 是为不想在直播画面里堆满大框的主播打造的**单一融合挂件**：
 

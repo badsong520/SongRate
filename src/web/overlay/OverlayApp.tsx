@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_APPEARANCE, moduleScale, normalizeAppearance } from "../../shared/appearance";
 import { htmlLang, resolveLanguage } from "../../shared/language";
 import type { RailMode } from "../../shared/morphState";
 import { normalizeOverlayStyle } from "../../shared/overlayUrl";
+import { parseOverlayBackground } from "../../shared/livePreview";
 import { normalizeRatingIndicator, normalizeRatingStyle } from "../../shared/ratingStyle";
 import type { LiveState, OverlayPosition, OverlayStyle, TrackInfo } from "../../shared/types";
 import { connectLive, fetchState } from "../shared/api";
+import { VINYL_COVER_DATA_URL, coverOrVinyl } from "../../shared/vinylCover";
 import { Marquee } from "./Marquee";
 import { MorphingRail } from "./MorphingRail";
 import { useModuleDrag } from "./useModuleDrag";
@@ -69,15 +71,27 @@ function Cover({
   spin,
   playing,
 }: {
-  track: TrackInfo;
+  /** null = no song connected: show the unified vinyl disc. */
+  track: TrackInfo | null;
   show: boolean;
   spin?: boolean;
   playing?: boolean;
 }) {
-  if (!show || !track.coverUrl) return null;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!show) return null;
+  const wanted = coverOrVinyl(track?.coverUrl);
+  // A cover that cannot be fetched falls back to the one unified vinyl disc (黑胶唱片).
+  const src = failedSrc === wanted ? VINYL_COVER_DATA_URL : wanted;
   return (
     <span className={`cover-wrap sr-mini-cover ${spin ? "spin" : ""} ${spin && playing ? "playing" : ""}`}>
-      <img className="cover" src={track.coverUrl} alt="" />
+      <img
+        className="cover"
+        src={src}
+        alt=""
+        onError={() => {
+          if (src !== VINYL_COVER_DATA_URL) setFailedSrc(wanted);
+        }}
+      />
     </span>
   );
 }
@@ -126,10 +140,31 @@ export function OverlayApp() {
   const marquee = queryFlag(params, "marquee", settings?.marquee ?? true);
   const marqueeSpeed = queryNumber(params, "marqueeSpeed", settings?.marqueeSpeed ?? 36);
 
-  const previewBg = params.get("bg") === "preview";
-  const darkBg = params.get("bg") === "dark";
-  const gridBg = params.get("bg") === "grid";
-  const previewMode = params.get("preview") === "1";
+  const background = parseOverlayBackground(params.toString());
+  const previewBg = background === "preview";
+  const darkBg = background === "dark";
+  const gridBg = background === "grid";
+  const blackBg = background === "black";
+  const legacyPreviewMode = params.get("preview") === "1";
+  const previewMode = legacyPreviewMode || params.get("preview") === "minimal";
+
+  useLayoutEffect(() => {
+    if (!blackBg) return;
+    const elements = [document.documentElement, document.body, document.getElementById("root")];
+    const previous = elements.map((el) => el ? {
+      value: el.style.getPropertyValue("background"),
+      priority: el.style.getPropertyPriority("background"),
+    } : null);
+    for (const el of elements) el?.style.setProperty("background", "#000000", "important");
+    return () => {
+      elements.forEach((el, i) => {
+        const old = previous[i];
+        if (!el || !old) return;
+        if (old.value) el.style.setProperty("background", old.value, old.priority);
+        else el.style.removeProperty("background");
+      });
+    };
+  }, [blackBg]);
   const appearance = normalizeAppearance(settings?.appearance ?? DEFAULT_APPEARANCE);
   const language = resolveLanguage(params.get("lang"), state?.settings.language ?? "zh");
 
@@ -142,6 +177,9 @@ export function OverlayApp() {
   const playbackState = state?.playback.state ?? "none";
   const hasRealLyric = Boolean(state?.playback.lyric?.hasLyric && state?.playback.lyric?.currentLine);
   const lyricLine = showLyrics && hasRealLyric ? state?.playback.lyric.currentLine ?? null : null;
+  // Honest idle state: no song connected -> vinyl disc, title 「无」, lyrics 「无」, rail 0:00 / 0:00.
+  const idle = !track;
+  const idleText = "无";
 
   const liveRating = state?.rating ?? null;
   const liveFinal = state?.finalRating ?? null;
@@ -160,17 +198,19 @@ export function OverlayApp() {
     return null;
   }, [liveRating, liveFinal]);
 
-  const coverVisible = Boolean(showCover && track?.coverUrl);
-  const titleVisible = Boolean(showTitle && track);
-  const lyricsVisible = Boolean(lyricLine);
-  const widgetVisible = Boolean(track);
+  // Missing artwork (or no song connected) shows the one unified vinyl disc.
+  const coverVisible = idle ? true : Boolean(showCover && track);
+  const titleVisible = idle ? true : Boolean(showTitle && track);
+  // Lyrics toggle on but nothing matched/connected -> show 「无」 instead of hiding.
+  const lyricsVisible = idle ? true : Boolean(showLyrics);
+  const widgetVisible = true;
 
-  const accent = useAccent(showCover ? track?.coverUrl : null);
+  const accent = useAccent(showCover && track ? coverOrVinyl(track.coverUrl) : null);
 
   const moduleDrag = useModuleDrag({
     position,
     coverVisible,
-    scale: scale * (previewMode ? PREVIEW_MODULE_SCALE : 1) * appearance.scaleAll,
+    scale: scale * (legacyPreviewMode ? PREVIEW_MODULE_SCALE : 1) * appearance.scaleAll,
     scales: {
       nowPlaying: appearance.scaleNowPlaying,
       rating: appearance.scaleRating,
@@ -251,12 +291,12 @@ export function OverlayApp() {
     };
   }, []);
 
-  const surfaceScale = scale * (previewMode ? PREVIEW_MODULE_SCALE : 1);
+  const surfaceScale = scale * (legacyPreviewMode ? PREVIEW_MODULE_SCALE : 1);
   const unifiedScale = moduleScale(appearance, "nowPlaying");
 
   return (
     <div
-      className={`overlay-root pos-${position} style-${style} ${previewBg ? "preview-bg" : ""} ${darkBg ? "dark-bg" : ""} ${gridBg ? "grid-bg" : ""} ${previewMode ? "preview-mode" : ""}`}
+      className={`overlay-root pos-${position} style-${style} ${previewBg ? "preview-bg" : ""} ${darkBg ? "dark-bg" : ""} ${gridBg ? "grid-bg" : ""} ${blackBg ? "black-bg" : ""} ${previewMode ? "preview-mode" : ""}`}
       style={{
         ["--accent" as string]: accent,
         ["--overlay-scale" as string]: String(surfaceScale),
@@ -268,7 +308,7 @@ export function OverlayApp() {
       }}
     >
       <div className="overlay-canvas">
-        {widgetVisible && track && (
+        {widgetVisible && (
           <div
             ref={(node) => moduleDrag.setAnchor("nowPlaying", node)}
             {...moduleDrag.bind("nowPlaying")}
@@ -295,8 +335,9 @@ export function OverlayApp() {
             )}
 
             <section
-              className={`sr-mini-widget sr-mini-shell-${railStyle} ${coverVisible ? "has-cover" : "no-cover"} ${titleVisible || lyricsVisible ? "has-header" : "rail-only"}`}
+              className={`sr-mini-widget sr-mini-shell-${railStyle} ${coverVisible ? "has-cover" : "no-cover"} ${titleVisible || lyricsVisible ? "has-header" : "rail-only"} ${idle ? "is-idle" : ""}`}
               data-mode={railMode}
+              data-idle={idle ? "true" : "false"}
             >
               {(coverVisible || titleVisible || lyricsVisible) && (
                 <div className="sr-mini-top">
@@ -311,16 +352,16 @@ export function OverlayApp() {
                       {titleVisible && (
                         <div className="sr-mini-title-row">
                           <Marquee
-                            text={track.artist ? `${track.title} · ${track.artist}` : track.title}
+                            text={idle || !track ? idleText : track.artist ? `${track.title} · ${track.artist}` : track.title}
                             enabled={marquee}
                             speed={marqueeSpeed}
                             className="sr-mini-title"
                           />
                         </div>
                       )}
-                      {lyricsVisible && lyricLine && (
-                        <div className="sr-mini-lyric" title={lyricLine}>
-                          {lyricLine}
+                      {lyricsVisible && (
+                        <div className={`sr-mini-lyric ${lyricLine ? "" : "is-empty"}`} title={lyricLine ?? idleText}>
+                          {lyricLine ?? idleText}
                         </div>
                       )}
                     </div>
@@ -332,10 +373,11 @@ export function OverlayApp() {
                 variant={railStyle}
                 indicator={ratingIndicator}
                 playback={state?.playback ?? null}
-                ratingActive={ratingActive}
+                idle={idle}
+                ratingActive={idle ? false : ratingActive}
                 sessionId={sessionId}
-                average={activeRatingData?.average ?? null}
-                voteCount={activeRatingData?.voterCount ?? 0}
+                average={idle ? null : activeRatingData?.average ?? null}
+                voteCount={idle ? 0 : activeRatingData?.voterCount ?? 0}
                 latestVoteAt={latestVoteAt}
                 votesLabel={language === "zh" ? "票" : "votes"}
                 accent={appearance.accent}

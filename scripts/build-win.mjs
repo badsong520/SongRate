@@ -31,6 +31,9 @@ mkdirSync(outDir, { recursive: true });
 run(bun, [
   "build",
   "--compile",
+  // Keep the optional AGPL-3.0 tiktok-live-connector out of the MIT Windows executable.
+  "--external",
+  "tiktok-live-connector",
   "--target=bun-windows-x64",
   "--outfile",
   join(outDir, "SongRate-Minimal.exe"),
@@ -41,6 +44,9 @@ cpSync(join(root, "dist", "web"), join(outDir, "dist", "web"), { recursive: true
 cpSync(join(root, "AI_SETUP.md"), join(outDir, "AI_SETUP.md"));
 cpSync(join(root, "llms.txt"), join(outDir, "llms.txt"));
 cpSync(join(root, "LICENSE"), join(outDir, "LICENSE"));
+if (existsSync(join(root, "extension"))) {
+  cpSync(join(root, "extension"), join(outDir, "extension"), { recursive: true });
+}
 writeFileSync(
   join(outDir, "Start-SongRate-Minimal.bat"),
   [
@@ -59,13 +65,14 @@ writeFileSync(
 writeFileSync(
   join(outDir, "README.txt"),
   [
-    "SongRate Minimal Edition Windows x64 portable — Demo 测试版 v0.1.0-minimal-demo",
+    "SongRate Minimal Edition Windows x64 portable — Demo 2 测试版 v0.2.0-minimal-demo",
     "",
     "1. Double-click Start-SongRate-Minimal.bat or SongRate-Minimal.exe",
     "2. Open http://127.0.0.1:8787/dashboard",
     "3. Paste ANY live room URL (Bilibili / Douyin / Twitch / TikTok) and click Connect",
     "4. Add http://127.0.0.1:8787/overlay as an OBS Browser Source (1920x1080)",
     "",
+    "Optional Chrome/Edge companion extension (Douyin/TikTok live chat & web music sync): load the extension\\ folder in chrome://extensions (Developer mode -> Load unpacked).",
     "AI self-operation guide: see AI_SETUP.md and llms.txt in this folder.",
     "",
   ].join("\r\n"),

@@ -110,6 +110,28 @@ export function parseLiveUrl(rawInput: string): ParsedLiveUrl | null {
   return null;
 }
 
+export type ShortLiveLinkPlatform = "douyin" | "tiktok";
+
+/**
+ * Detects mobile share short links (v.douyin.com, vm.tiktok.com, vt.tiktok.com) and share
+ * passphrases that contain them. These cannot be resolved locally without following redirects.
+ */
+export function detectShortLiveLink(rawInput: string): ShortLiveLinkPlatform | null {
+  const raw = String(rawInput ?? "");
+  if (/(?:^|[\s\/.:@])v\.douyin\.com\//i.test(raw) || /(?:^|\s)v\.douyin\.com(?:\s|$)/i.test(raw)) return "douyin";
+  if (/(?:^|[\s\/.:@])(?:vm|vt)\.tiktok\.com\//i.test(raw)) return "tiktok";
+  return null;
+}
+
+export function shortLiveLinkHint(platform: ShortLiveLinkPlatform, lang: "zh" | "en" = "zh"): string {
+  const name = platform === "douyin" ? "抖音" : "TikTok";
+  if (lang === "en") {
+    const enName = platform === "douyin" ? "Douyin" : "TikTok";
+    return `This is a ${enName} mobile share short link, which SongRate cannot resolve directly. Open it in your browser, copy the full live room URL from the address bar and paste it here, or open the live room in your browser and use the SongRate Companion browser extension to forward chat.`;
+  }
+  return `这是${name}手机分享短链，SongRate 无法直接解析。请在浏览器中打开该链接，复制地址栏里的完整直播间链接再粘贴；或在浏览器打开直播间后，使用 SongRate Companion 轻量浏览器扩展转发弹幕。`;
+}
+
 export function detectLivePlatform(rawInput: string): LivePlatform | null {
   return parseLiveUrl(rawInput)?.platform ?? null;
 }

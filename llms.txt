@@ -1,7 +1,7 @@
-# SongRate Minimal Edition (v0.1.0-minimal-demo)
+# SongRate Minimal Edition (v0.2.0-minimal-demo)
 
 > Single unified morphing playback/rating OBS overlay + zero-clutter single-screen dashboard for streamers.
-> Demo 测试版 / Demo preview release — local HTTP/WebSocket server on http://127.0.0.1:8787.
+> Demo 2 测试版 / Demo 2 pre-release — local HTTP/WebSocket server on http://127.0.0.1:8787.
 
 ## Quick Start for AI Agents
 - Health check: GET http://127.0.0.1:8787/api/health

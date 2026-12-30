@@ -3,7 +3,7 @@ import { DemoMusicSource } from "./demo.js";
 import { IdleMusicSource } from "./idle.js";
 import type { LyricsProvider } from "./lyricsProvider.js";
 import { NowPlayingMusicSource } from "./nowPlaying.js";
-import { SmtcMusicSource } from "./smtc.js";
+import { SmtcMusicSource, type SmtcSelectionOptions } from "./smtc.js";
 import type { MusicSource } from "./types.js";
 import type { WebIngestMusicAdapter } from "./webIngest.js";
 
@@ -14,6 +14,8 @@ export interface AutoMusicSourceExtras {
   webIngest?: WebIngestMusicAdapter | null;
   /** Synced-lyrics lookup used to fill in lyrics that the active source cannot provide (e.g. Windows SMTC). */
   lyricsProvider?: LyricsProvider | null;
+  /** Live SMTC session selection preferences (music-app priority / ignore browsers). */
+  getSmtcSelection?: () => SmtcSelectionOptions;
 }
 
 
@@ -27,7 +29,8 @@ export async function probeNowPlaying(baseUrl: string): Promise<boolean> {
   }
 }
 
-export async function probeSmtc(source = new SmtcMusicSource()): Promise<boolean> {
+export async function probeSmtc(source?: SmtcMusicSource): Promise<boolean> {
+  source ??= new SmtcMusicSource();
   await source.start();
   await new Promise((resolve) => setTimeout(resolve, 1100));
   const status = source.getStatus();
@@ -160,14 +163,14 @@ export class AutoMusicSource implements MusicSource {
     // Keep an already-active system media source while it still reports a track
     // (SmtcMusicSource holds the last track across brief 2-3s session dropouts).
     if (this.choice === "smtc" && this.active.getSnapshot().track) return "smtc";
-    if (await probeSmtc()) return "smtc";
+    if (await probeSmtc(new SmtcMusicSource({ getSelection: this.extras.getSmtcSelection }))) return "smtc";
     return this.allowDemoFallback ? "demo" : "idle";
   }
 
   private create(choice: AutoChoice): MusicSource {
     if (choice === "web-ingest" && this.extras.webIngest) return this.extras.webIngest;
     if (choice === "now-playing") return new NowPlayingMusicSource(this.nowPlayingUrl);
-    if (choice === "smtc") return new SmtcMusicSource();
+    if (choice === "smtc") return new SmtcMusicSource({ getSelection: this.extras.getSmtcSelection });
     if (choice === "idle") return new IdleMusicSource();
     return this.demo;
   }

@@ -202,26 +202,187 @@ html, body, #root {
 }
 
 /* 16:9 Preview */
+.mini-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mini-preview-modes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-panel);
+}
+
+.mini-preview-modes button {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mini-preview-modes button:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.mini-preview-modes button.is-active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+
+.mini-preview-modes button:disabled,
+.mini-preview-hint button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.mini-preview-card button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mini-preview-stop {
+  appearance: none;
+  border: 1px solid var(--border-hover);
+  border-radius: 999px;
+  padding: 5px 11px;
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .mini-preview-frame {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
   border-radius: 12px;
   overflow: hidden;
-  background: #080A0F;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #000000;
+  border: 1px solid #30323a;
+  isolation: isolate;
 }
 
-.mini-preview-frame iframe {
+.mini-preview-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: #000000;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mini-preview-frame .mini-preview-stream,
+.mini-preview-frame .mini-preview-video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000000;
+  pointer-events: none;
+}
+
+.mini-preview-frame .mini-preview-video {
+  object-fit: contain;
+}
+
+.mini-preview-frame .mini-preview-overlay {
   position: absolute;
   top: 0;
   left: 0;
-  width: 200%;
-  height: 200%;
-  transform: scale(0.5);
+  z-index: 1;
+  width: 160%;
+  height: 160%;
+  transform: scale(0.625);
   transform-origin: top left;
   border: 0;
   display: block;
+  background: transparent;
+  color-scheme: dark;
+}
+
+.mini-preview-hint {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px 7px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 9px;
+  background: #000000;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 11.5px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.mini-preview-hint > span {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.mini-preview-hint button {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.mini-preview-notice {
+  margin-top: -4px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 520px) {
+  .mini-preview-modes {
+    width: 100%;
+  }
+  .mini-preview-modes button {
+    flex: 1;
+    padding: 5px 6px;
+    font-size: 11px;
+  }
+  .mini-preview-hint {
+    font-size: 10px;
+    gap: 5px;
+    padding: 5px;
+  }
+  .mini-preview-hint > span {
+    white-space: normal;
+  }
 }
 
 /* 3-Second Live Check Feed */
@@ -609,4 +770,84 @@ html, body, #root {
   font-weight: 500;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   z-index: 99;
+}
+
+
+/* Collapsed advanced options: deliberately quiet so the single-screen layout stays minimal. */
+.mini-advanced {
+  margin: -4px 4px 0;
+  font-size: 12px;
+  color: var(--text-muted, #8b93a7);
+}
+
+.mini-advanced-summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  opacity: 0.62;
+  user-select: none;
+  letter-spacing: 0.02em;
+}
+
+.mini-advanced-summary::-webkit-details-marker {
+  display: none;
+}
+
+.mini-advanced-summary::before {
+  content: "›";
+  display: inline-block;
+  transition: transform 0.18s ease;
+}
+
+.mini-advanced[open] > .mini-advanced-summary::before {
+  transform: rotate(90deg);
+}
+
+.mini-advanced-summary:hover {
+  opacity: 1;
+}
+
+.mini-advanced-body {
+  margin-top: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.mini-advanced-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mini-advanced-sess {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.mini-advanced-sess .mini-sub-input {
+  flex: 1;
+}
+
+/* Backup / restore / CSV export inside collapsed advanced options */
+.mini-advanced-backup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mini-advanced-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

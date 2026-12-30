@@ -1,6 +1,6 @@
 {
   "name": "songrate",
-  "version": "0.1.0-minimal-demo",
+  "version": "0.2.0-minimal-demo",
   "description": "SongRate Minimal Edition — single unified morphing playback/rating OBS overlay and zero-clutter live streamer dashboard.",
   "license": "MIT",
   "type": "module",

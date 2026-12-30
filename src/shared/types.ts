@@ -29,6 +29,8 @@ export type ChatPlatform = "twitch" | "bilibili" | "tiktok" | "douyin" | "mock" 
 export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";
 export type DistributionMode = "off" | "curve";
 export type RatingTimingMode = "during-song" | "after-song";
+/** "any-number": a bare number like "8" counts; "prefix": only explicit scores like "#8", "8分", "评分8", "打分8.5". */
+export type ScoreTriggerMode = "any-number" | "prefix";
 
 /** One raw incoming chat message kept for the dashboard "3-second pre-stream check". */
 export interface RecentChatEntry {
@@ -99,6 +101,8 @@ export interface RatingSettings {
   finalDisplaySec: number;
   /** "during-song": viewers may rate while the song plays; "after-song" (default): rate after the song ends. */
   ratingTimingMode?: RatingTimingMode;
+  /** Anti-accidental scoring. Default "any-number". */
+  scoreTriggerMode?: ScoreTriggerMode;
 }
 
 export interface OverlaySettings {
@@ -141,6 +145,10 @@ export interface ConnectionSettings {
   douyinWsUrl: string;
   douyinRoomId: string;
   nowPlayingUrl: string;
+  /** Ignore browser media sessions in Windows SMTC and prefer music apps. Default true. */
+  smtcIgnoreBrowsers?: boolean;
+  /** Optional SMTC app id substring to prefer, e.g. "CloudMusic". */
+  smtcPreferredApp?: string;
 }
 
 export interface AppSettings {
@@ -259,6 +267,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     settlementDurationSec: 30,
     finalDisplaySec: 30,
     ratingTimingMode: "during-song",
+    scoreTriggerMode: "any-number",
   },
   overlay: {
     style: "frameless",
@@ -299,5 +308,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     douyinWsUrl: "ws://127.0.0.1:1088/ws/",
     douyinRoomId: "",
     nowPlayingUrl: "http://127.0.0.1:9863",
+    smtcIgnoreBrowsers: true,
+    smtcPreferredApp: "",
   },
 };
