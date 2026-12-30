@@ -1,6 +1,6 @@
 # SongRate AI setup
 
-> 当前为 **Demo 测试版（`v0.2.0-demo`）**，用于测试和收集社区反馈。This is a **Demo preview / Pre-release (`v0.2.0-demo`)** for testing and community feedback. Bilibili reception and the new features still need further verification on Windows.
+> 当前为 **Demo 3 测试版（`v0.3.0-demo`）**，用于测试和收集社区反馈。This is a **Demo preview / Pre-release (`v0.3.0-demo`)** for testing and community feedback. Bilibili reception and the new features still need further verification on Windows.
 This file is for an AI assistant that is configuring SongRate on the user's machine. Follow it exactly. Never print, log, or repeat secrets such as `SESSDATA` or an Euler / TikTok API key. If a secret is already stored, refer to it only as set or unset.
 
 SongRate listens on `127.0.0.1:8787` after `npm start` or the Windows portable app.
@@ -121,7 +121,10 @@ If a rating round ends with 0 votes, SongRate quietly hides the card and does no
 
 Anonymous Bilibili rooms report `uid = 0`. SongRate keys those viewers by sender hash or masked nickname. `SESSDATA` enables strict per-UID dedupe.
 
-## v0.2.0-demo configuration and features
+## v0.3.0-demo configuration and features
+
+Demo 3 adds: GET `/api/version/check`, GET `/api/settings/export` and POST `/api/settings/import` (secrets stripped), GET `/api/session/export.csv` (UTF-8 BOM), clean adapter teardown on room/platform switch, small OBS canvas auto-fit, unified vinyl fallback cover.
+
 
 ### Rating timing
 

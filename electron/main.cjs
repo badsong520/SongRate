@@ -6,7 +6,8 @@ process.env.SONGRATE_HOST = process.env.SONGRATE_HOST || "127.0.0.1";
 
 async function boot() {
   await import(path.join(__dirname, "../dist/server/index.js"));
-  const port = process.env.SONGRATE_PORT || "8787";
+  // The server publishes the port it actually bound (it may move past 8787 when that port is busy).
+  const port = process.env.SONGRATE_BOUND_PORT || process.env.SONGRATE_PORT || "8787";
   const win = new BrowserWindow({
     width: 1440,
     height: 920,

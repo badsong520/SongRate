@@ -1,12 +1,14 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { WebSocketServer, type WebSocket } from "ws";
 import { basename, dirname, join } from "node:path";
 import { buildOverlayUrl } from "../shared/overlayUrl.js";
+import { shortLiveLinkHint } from "../shared/roomId.js";
 import type { ChatEvent, LiveState, ScoreLogItem } from "../shared/types.js";
+import { AdapterSessionGuard } from "./chat/adapterGuard.js";
 import { BilibiliChatAdapter } from "./chat/bilibili.js";
 import { DouyinBridgeAdapter, buildDouyinWsUrl } from "./chat/douyin.js";
 import { normalizeChatPayload } from "./chat/normalize.js";
@@ -17,6 +19,7 @@ import { TwitchChatAdapter } from "./chat/twitch.js";
 import { LiveHub } from "./hub.js";
 import { AutoMusicSource } from "./music/auto.js";
 import { DemoMusicSource } from "./music/demo.js";
+import { IdleMusicSource } from "./music/idle.js";
 import { LyricsProvider } from "./music/lyricsProvider.js";
 import { NowPlayingMusicSource } from "./music/nowPlaying.js";
 import { WebIngestError, WebIngestMusicAdapter } from "./music/webIngest.js";
@@ -26,6 +29,8 @@ import { RatingEngine, leaderboardToCsv } from "./rating/engine.js";
 import { SettingsStore } from "./settingsStore.js";
 import { LeaderboardStore } from "./leaderboardStore.js";
 import { RuntimeLog } from "./runtimeLog.js";
+import { exportableSettings, parseSettingsImport, sessionSongsToCsv } from "./settingsBackup.js";
+import { checkForUpdate, readLocalVersion, type VersionCheckResult } from "./versionCheck.js";
 import { simulateViewers } from "./simulate.js";
 import {
   alreadyRunningMessage,
@@ -83,6 +88,9 @@ export async function createSongRateApp(options?: {
   const recentFeed = new RecentChatFeed();
   const demo = new DemoMusicSource();
   demo.setOnChange(() => tick());
+
+  /** Actual bound HTTP port (may differ from the requested port after EADDRINUSE fallback). */
+  let boundPort = options?.port ?? PORT;
 
   let music: MusicSource = demo;
   let autoMusic: AutoMusicSource | null = null;
@@ -147,6 +155,14 @@ export async function createSongRateApp(options?: {
     next();
   });
 
+  const smtcSelectionOptions = () => {
+    const connections = settingsStore.get().connections;
+    return {
+      ignoreBrowsers: connections.smtcIgnoreBrowsers !== false,
+      preferredApp: connections.smtcPreferredApp || "",
+    };
+  };
+
   const musicSourceKey = (settings: { musicSource: string; connections: { nowPlayingUrl: string } }) =>
     `${settings.musicSource}|${settings.connections.nowPlayingUrl}`;
 
@@ -158,15 +174,19 @@ export async function createSongRateApp(options?: {
     if (settings.musicSource === "now-playing") {
       music = new NowPlayingMusicSource(settings.connections.nowPlayingUrl);
     } else if (settings.musicSource === "smtc") {
-      music = new SmtcMusicSource();
+      music = new SmtcMusicSource({ getSelectionOptions: smtcSelectionOptions });
     } else if (settings.musicSource === "auto") {
       autoMusic = new AutoMusicSource(settings.connections.nowPlayingUrl, demo, demoMode, {
         webIngest,
         lyricsProvider,
+        getSmtcSelectionOptions: smtcSelectionOptions,
       });
       music = autoMusic;
-    } else {
+    } else if (demoMode) {
       music = demo;
+    } else {
+      // Production: demo tracks are only available with SONGRATE_DEMO_MODE=1; otherwise stay idle.
+      music = new IdleMusicSource();
     }
     await music.start();
     activeMusicKey = musicSourceKey(settings);
@@ -239,7 +259,7 @@ export async function createSongRateApp(options?: {
       musicStatus: music.getStatus(),
       scoreLog: snap.scoreLog,
       settings: redactSecrets(settings),
-      overlayUrl: overlayUrl(settings, options?.port ?? PORT),
+      overlayUrl: overlayUrl(settings, boundPort),
       demoMode,
       recentMessages: recentFeed.list(),
       lastChatReceivedAt: recentFeed.lastReceivedAt(),
@@ -292,7 +312,7 @@ export async function createSongRateApp(options?: {
   });
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, name: "songrate", version: "0.2.0-demo" });
+    res.json({ ok: true, name: "songrate", version: readLocalVersion() });
   });
 
   app.get("/api/state", (_req, res) => {
@@ -320,6 +340,54 @@ export async function createSongRateApp(options?: {
     broadcast();
     res.json(next);
   };
+
+
+  // ---- Demo 3: update check, settings backup/restore, session CSV ----
+  let versionCache: { at: number; result: VersionCheckResult } | null = null;
+  app.get("/api/version/check", async (req, res) => {
+    const force = String(req.query.force || "") === "1";
+    if (!force && versionCache && Date.now() - versionCache.at < 10 * 60_000) {
+      res.json(versionCache.result);
+      return;
+    }
+    const result = await checkForUpdate();
+    if (!result.offline) versionCache = { at: Date.now(), result };
+    res.setHeader("Cache-Control", "no-store");
+    res.json(result);
+  });
+
+  app.get("/api/settings/export", (_req, res) => {
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="songrate-settings.json"');
+    res.setHeader("Cache-Control", "no-store");
+    res.send(JSON.stringify(exportableSettings(settingsStore.get(), readLocalVersion()), null, 2));
+  });
+
+  app.post("/api/settings/import", async (req, res) => {
+    const parsed = parseSettingsImport(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ ok: false, error: parsed.error });
+      return;
+    }
+    const next = settingsStore.update(parsed.patch);
+    engine.updateSettings(next.rating);
+    if (musicSourceKey(next) !== activeMusicKey) {
+      await applyMusicSource();
+    } else if (next.musicSource === "demo") {
+      demo.setAutoAdvance(next.demoAutoAdvanceSec);
+    }
+    runtimeLog.log("settings.import", { keys: Object.keys(parsed.patch) });
+    broadcast();
+    res.json({ ok: true, settings: redactSecrets(next) });
+  });
+
+  app.get("/api/session/export.csv", (_req, res) => {
+    const entries = engine.exportLeaderboard();
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="songrate-session-songs.csv"');
+    res.setHeader("Cache-Control", "no-store");
+    res.send(sessionSongsToCsv(entries));
+  });
 
   app.get("/api/settings", readSettings);
   app.get("/api/config", readSettings);
@@ -364,6 +432,11 @@ export async function createSongRateApp(options?: {
     const settings = settingsStore.update({
       connections: { ...settingsStore.get().connections, ...(req.body?.connections || {}) },
     });
+    const shortHint = shortLinkHintForPlatform(platform, req.body?.room ?? req.body?.url ?? "", settings.connections);
+    if (shortHint) {
+      res.status(400).json({ ok: false, error: `${shortHint.zh} / ${shortHint.en}`, code: "short-link" });
+      return;
+    }
     try {
       await connectPlatform(platform, settings.connections);
       broadcast();
@@ -376,10 +449,13 @@ export async function createSongRateApp(options?: {
     }
   });
 
-  app.post("/api/chat/disconnect", (req, res) => {
+  app.post("/api/chat/disconnect", async (req, res) => {
     const platform = String(req.body?.platform || "");
-    adapters.get(platform)?.stop();
-    adapters.delete(platform);
+    if (platform) {
+      await stopAdapter(platform);
+    } else {
+      await stopAllAdapters();
+    }
     runtimeLog.log("chat.disconnect", { platform });
     broadcast();
     res.json({ ok: true });
@@ -521,6 +597,38 @@ export async function createSongRateApp(options?: {
     res.json(entries);
   });
 
+  app.get("/api/logs/export", (req, res) => {
+    // Runtime logs can contain viewer chat. Only the dashboard's own origin may read them.
+    res.removeHeader("Access-Control-Allow-Origin");
+    const fetchSite = req.headers["sec-fetch-site"];
+    const origin = req.headers.origin;
+    let sameOrigin = true;
+    if (origin) {
+      try {
+        sameOrigin = new URL(origin).host === req.headers.host;
+      } catch {
+        sameOrigin = false;
+      }
+    }
+    if (fetchSite === "cross-site" || fetchSite === "same-site" || !sameOrigin) {
+      res.status(403).json({ error: "Runtime logs can only be exported from the SongRate dashboard." });
+      return;
+    }
+    try {
+      const chunks: string[] = [];
+      for (const file of [runtimeLog.filePath + ".2", runtimeLog.filePath + ".1", runtimeLog.filePath]) {
+        if (existsSync(file)) chunks.push(readFileSync(file, "utf8"));
+      }
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.setHeader("Content-Disposition", 'attachment; filename="songrate-runtime.log"');
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      res.send(chunks.join(""));
+    } catch {
+      res.status(500).json({ error: "Could not export runtime logs." });
+    }
+  });
+
   const exeDir = dirname(process.execPath);
   const webDirCandidates = [
     join(__dirname, "../web"),
@@ -578,29 +686,60 @@ export async function createSongRateApp(options?: {
     });
   });
 
+  const adapterGuard = new AdapterSessionGuard();
+
+  async function stopAdapter(platform: string): Promise<void> {
+    // Invalidate first so any in-flight callback from this adapter is ignored immediately.
+    adapterGuard.end(platform);
+    const existing = adapters.get(platform);
+    adapters.delete(platform);
+    if (!existing) return;
+    try {
+      await existing.stop();
+    } catch {
+      // A failing stop must not block switching rooms.
+    }
+  }
+
+  async function stopAllAdapters(): Promise<void> {
+    adapterGuard.endAll();
+    const ids = [...adapters.keys()];
+    for (const id of ids) await stopAdapter(id);
+  }
+
   async function connectPlatform(
     platform: string,
     connections: ReturnType<SettingsStore["get"]>["connections"],
   ): Promise<void> {
-    adapters.get(platform)?.stop();
+    // One live room at a time: stop the previous room on every platform before connecting,
+    // and drop late callbacks from stopped adapters via the generation guard.
+    const previous = [...adapters.keys()];
+    await stopAllAdapters();
+    const switchedFrom = previous.filter((id) => id !== platform);
+    if (switchedFrom.length > 0) runtimeLog.log("chat.switch", { from: switchedFrom, to: platform });
+    const generation = adapterGuard.begin(platform);
+    const guardedIngest = adapterGuard.wrap(platform, generation, ingest);
     let adapter: ChatAdapter | null = null;
-    if (platform === "twitch") adapter = new TwitchChatAdapter(connections.twitchChannel, ingest);
+    if (platform === "twitch") adapter = new TwitchChatAdapter(connections.twitchChannel, guardedIngest);
     if (platform === "bilibili") {
-      adapter = new BilibiliChatAdapter(connections.bilibiliRoomId, ingest, connections.bilibiliSessdata, (event, detail) =>
+      adapter = new BilibiliChatAdapter(connections.bilibiliRoomId, guardedIngest, connections.bilibiliSessdata, (event, detail) =>
         runtimeLog.log(event, detail),
       );
     }
     runtimeLog.log("chat.connect", { platform });
     if (platform === "tiktok") {
-      adapter = new TikTokChatAdapter(connections.tiktokUsername, ingest, connections.tiktokApiKey);
+      adapter = new TikTokChatAdapter(connections.tiktokUsername, guardedIngest, connections.tiktokApiKey);
     }
     if (platform === "douyin") {
       adapter = new DouyinBridgeAdapter(
         buildDouyinWsUrl(connections.douyinWsUrl, connections.douyinRoomId),
-        ingest,
+        guardedIngest,
       );
     }
-    if (!adapter) throw new Error(`Unknown platform ${platform}`);
+    if (!adapter) {
+      adapterGuard.end(platform);
+      throw new Error("Unknown platform " + platform);
+    }
     adapters.set(platform, adapter);
     await adapter.start();
   }
@@ -610,8 +749,8 @@ export async function createSongRateApp(options?: {
 
   const port = options?.port ?? PORT;
   const host = options?.host ?? HOST;
-  try {
-    await new Promise<void>((resolve, reject) => {
+  const listenOn = (candidate: number) =>
+    new Promise<void>((resolve, reject) => {
       const onError = (error: Error) => {
         server.off("listening", onListening);
         reject(error);
@@ -622,8 +761,32 @@ export async function createSongRateApp(options?: {
       };
       server.once("error", onError);
       server.once("listening", onListening);
-      server.listen(port, host);
+      server.listen(candidate, host);
     });
+  try {
+    const candidates = portCandidates(port);
+    let lastError: unknown = null;
+    let bound = false;
+    for (let i = 0; i < candidates.length; i += 1) {
+      const candidate = candidates[i]!;
+      try {
+        await listenOn(candidate);
+        bound = true;
+        if (candidate !== port) {
+          const message = `端口 ${port} 已被占用，SongRate 已自动改用端口 ${candidate}。 / Port ${port} is in use; SongRate is using port ${candidate} instead.`;
+          console.log(message);
+          runtimeLog.log("server.port_fallback", { requested: port, bound: candidate });
+        }
+        break;
+      } catch (error) {
+        lastError = error;
+        if (!isAddrInUse(error) || port === 0) throw error;
+        // If the occupied port is another running SongRate, keep the duplicate-launch behaviour
+        // (open the existing dashboard) instead of starting a second copy on the next port.
+        if (i === 0 && (await probeSongRate(stateUrl(host, port)))) throw error;
+      }
+    }
+    if (!bound) throw lastError;
   } catch (error) {
     clearInterval(interval);
     clearPeekTimer();
@@ -636,7 +799,9 @@ export async function createSongRateApp(options?: {
     throw error;
   }
   const address = server.address();
-  const boundPort = typeof address === "object" && address ? address.port : port;
+  boundPort = typeof address === "object" && address ? address.port : port;
+  // Let launchers (electron/main.cjs) open the dashboard on the port actually bound after fallback.
+  process.env.SONGRATE_BOUND_PORT = String(boundPort);
 
   return {
     port: boundPort,
@@ -655,6 +820,35 @@ export async function createSongRateApp(options?: {
       });
     },
   };
+}
+
+/** Candidate ports: the requested port plus up to `extra` following ports (port 0 = random, no fallback). */
+export function portCandidates(port: number, extra = 10): number[] {
+  if (!Number.isInteger(port) || port <= 0) return [port];
+  const list: number[] = [];
+  for (let i = 0; i <= extra; i += 1) {
+    if (port + i <= 65535) list.push(port + i);
+  }
+  return list;
+}
+
+function shortLinkHintForPlatform(
+  platform: string,
+  rawFromBody: unknown,
+  connections: ReturnType<SettingsStore["get"]>["connections"],
+) {
+  const stored =
+    platform === "douyin"
+      ? connections.douyinRoomId
+      : platform === "tiktok"
+        ? connections.tiktokUsername
+        : "";
+  for (const value of [rawFromBody, stored]) {
+    if (typeof value !== "string") continue;
+    const hint = shortLiveLinkHint(value);
+    if (hint) return hint;
+  }
+  return null;
 }
 
 function overlayUrl(settings: ReturnType<SettingsStore["get"]>, port: number): string {

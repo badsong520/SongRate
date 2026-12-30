@@ -1,0 +1,67 @@
+{
+  "manifest_version": 3,
+  "name": "SongRate Companion（极简伴侣）",
+  "version": "0.2.0",
+  "description": "把抖音 / TikTok 直播间弹幕和网页音乐播放进度，轻量直推到本机 SongRate，无需桥接软件。",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://live.douyin.com/*",
+    "https://www.tiktok.com/*",
+    "https://music.163.com/*",
+    "https://y.qq.com/*",
+    "https://www.youtube.com/*",
+    "https://music.youtube.com/*",
+    "https://open.spotify.com/*",
+    "https://www.bilibili.com/video/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "SongRate Companion",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://live.douyin.com/*",
+        "https://www.tiktok.com/*"
+      ],
+      "js": [
+        "lib/extractors.js",
+        "content-chat.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://music.163.com/*",
+        "https://y.qq.com/*",
+        "https://www.youtube.com/*",
+        "https://music.youtube.com/*",
+        "https://open.spotify.com/*",
+        "https://www.bilibili.com/video/*"
+      ],
+      "js": [
+        "lib/extractors.js",
+        "content-music.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}

@@ -291,7 +291,7 @@ describe("WebIngestMusicAdapter", () => {
   });
 
   it("rejects missing title and sanitizes / clamps bad values", () => {
-    const adapter = new WebIngestMusicAdapter();
+    const adapter = new WebIngestMusicAdapter({ now: () => 1000 });
     expect(() => adapter.ingest({})).toThrow(WebIngestError);
     expect(() => adapter.ingest({ title: "   " })).toThrow(/title is required/);
     expect(() => adapter.ingest(null)).toThrow(WebIngestError);

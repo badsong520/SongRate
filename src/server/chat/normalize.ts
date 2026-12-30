@@ -151,6 +151,32 @@ export function parseBilibiliDanmaku(payload: unknown): ChatEvent | null {
   };
 }
 
+const DOUYIN_NON_CHAT_TYPES = new Set([
+  "system",
+  "heartbeat",
+  "ping",
+  "pong",
+  "status",
+  "live_status",
+  "gift",
+  "like",
+  "member",
+  "enter",
+  "social",
+  "roomuserseq",
+  "control",
+]);
+
+function douyinKind(value: unknown): string {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
+/**
+ * Parse a Douyin bridge payload.
+ * Accepts the douyinLive / DouyinLiveWebFetcher shape (method: "WebcastChatMessage")
+ * and common bridge shapes (type/event: "chat", nested data.content / data.message + data.user).
+ * System, heartbeat and other non-chat messages (gifts, likes, enters) are rejected.
+ */
 export function parseDouyinChat(raw: unknown): ChatEvent | null {
   if (typeof raw === "string") {
     const text = raw.trim();
@@ -163,13 +189,60 @@ export function parseDouyinChat(raw: unknown): ChatEvent | null {
   }
   const obj = asRecord(raw);
   if (!obj) return null;
-  if (obj.type === "system" || obj.event === "live_status") return null;
-  if (obj.method !== "WebcastChatMessage") return null;
-  const user = asRecord(obj.user) || asRecord(obj.User);
-  const message = pickString(obj.content, obj.Content);
+
+  const method = typeof obj.method === "string" ? obj.method : "";
+  const type = douyinKind(obj.type);
+  const event = douyinKind(obj.event);
+  if (DOUYIN_NON_CHAT_TYPES.has(type) || DOUYIN_NON_CHAT_TYPES.has(event)) return null;
+  if (method && method !== "WebcastChatMessage") return null;
+
+  const data = asRecord(obj.data) || asRecord(obj.Data);
+  const isChat =
+    method === "WebcastChatMessage" ||
+    type === "chat" ||
+    type === "danmu" ||
+    type === "danmaku" ||
+    type === "comment" ||
+    event === "chat" ||
+    event === "danmu" ||
+    event === "danmaku" ||
+    event === "comment";
+  if (!isChat) return null;
+
+  const dataUser = asRecord(data?.user) || asRecord(data?.User);
+  const user = asRecord(obj.user) || asRecord(obj.User) || dataUser;
+  const message = pickString(
+    obj.content,
+    obj.Content,
+    obj.message,
+    obj.text,
+    data?.content,
+    data?.Content,
+    data?.message,
+    data?.text,
+  );
   if (!message) return null;
-  const username = pickString(user?.nickname, user?.Nickname, "viewer");
-  const userId = keepIdAsString(user?.id, user?.Id, user?.userId) || username;
+  const username = pickString(
+    user?.nickname,
+    user?.Nickname,
+    user?.name,
+    user?.username,
+    obj.nickname,
+    obj.username,
+    data?.nickname,
+    "viewer",
+  );
+  const userId =
+    keepIdAsString(
+      user?.id,
+      user?.Id,
+      user?.userId,
+      user?.idStr,
+      user?.secUid,
+      obj.userId,
+      obj.uid,
+      data?.userId,
+    ) || username;
   return {
     platform: "douyin",
     userId,

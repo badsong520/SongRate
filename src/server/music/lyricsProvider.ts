@@ -106,6 +106,93 @@ export function lyricCacheKey(title: string, artist: string, durationMs: number)
   return `${norm(title)}|${norm(artist)}|${seconds}`;
 }
 
+/**
+ * Strip noisy suffixes from a track title / artist before a lyrics lookup:
+ * "(Live)", "(Official Video)", "[Official MV]", "【官方MV】", "（纯享版）", "feat. ...", "ft. ...", "- Remastered".
+ * Returns the original text (trimmed) when cleaning would leave nothing.
+ */
+const NOISE_WORDS =
+  "(?:official|video|mv|audio|lyrics?|lyric video|visuali[sz]er|live|hd|hq|4k|m\\/v|音乐视频|官方|完整版|完整|纯享版?|现场版?|動態歌詞|动态歌词|歌词版|歌詞版|高音质|高音質|版)";
+const BRACKET_NOISE = new RegExp(
+  "[\\(\\[【（［]\\s*(?:[^\\)\\]】）］]*?" + NOISE_WORDS + "[^\\)\\]】）］]*?)\\s*[\\)\\]】）］]",
+  "gi",
+);
+const FEAT_TAIL = /\s*[\(\[]?\s*(?:feat\.?|ft\.?|featuring)\s+[^\)\]]*[\)\]]?\s*$/i;
+const DASH_TAIL =
+  /\s+[-–—]\s+(?:\d{4}\s+)?(?:remaster(?:ed)?(?:\s+\d{4})?|live|official(?:\s+(?:video|mv|audio))?|mv|audio|lyrics?)\s*$/i;
+const TRAILING_NOISE = /\s+(?:official\s+(?:video|mv|audio)|mv)\s*$/i;
+
+function cleanOne(value: string): string {
+  let text = (value || "").normalize("NFKC").trim();
+  const original = text;
+  for (let i = 0; i < 4; i += 1) {
+    const before = text;
+    text = text.replace(BRACKET_NOISE, " ");
+    text = text.replace(FEAT_TAIL, "");
+    text = text.replace(DASH_TAIL, "");
+    text = text.replace(TRAILING_NOISE, "");
+    text = text.replace(/\s+/g, " ").trim();
+    if (text === before) break;
+  }
+  text = text.replace(/^[\s\-–—|]+|[\s\-–—|]+$/g, "").trim();
+  return text || original;
+}
+
+export function cleanTrackQuery(title: string, artist: string): { title: string; artist: string } {
+  return { title: cleanOne(title), artist: cleanOne(artist) };
+}
+
+interface NeteaseSong {
+  id?: number;
+  name?: string;
+  artists?: { name?: string }[];
+  duration?: number;
+}
+
+/** Pick the best NetEase search hit (title must match exactly or by containment). */
+export function pickNeteaseSong(payload: unknown, title: string, artist: string, durationSec: number): number | null {
+  const songs = (payload as { result?: { songs?: unknown } } | null)?.result?.songs;
+  if (!Array.isArray(songs)) return null;
+  const wantTitle = normText(title);
+  const wantArtist = normText(artist);
+  let bestId: number | null = null;
+  let bestScore = -Infinity;
+  for (const raw of songs as NeteaseSong[]) {
+    if (!raw || typeof raw !== "object" || typeof raw.id !== "number") continue;
+    const t = normText(raw.name);
+    const a = normText((raw.artists || []).map((x) => x?.name || "").filter(Boolean).join(" "));
+    let score = 0;
+    if (t === wantTitle) score += 4;
+    else if (t && wantTitle && (t.includes(wantTitle) || wantTitle.includes(t))) score += 2;
+    else continue;
+    if (wantArtist && wantArtist !== "unknown") {
+      if (a === wantArtist) score += 3;
+      else if (a && (a.includes(wantArtist) || wantArtist.includes(a))) score += 1;
+    }
+    if (durationSec > 0 && Number.isFinite(raw.duration)) {
+      const diff = Math.abs(Number(raw.duration) / 1000 - durationSec);
+      if (diff <= 2) score += 3;
+      else if (diff <= 5) score += 1;
+      else if (diff > 15) score -= 3;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestId = raw.id;
+    }
+  }
+  return bestId;
+}
+
+/** Extract synced LRC from a NetEase /api/song/lyric response. */
+export function neteaseLyricOf(payload: unknown): string | null {
+  const lrc = (payload as { lrc?: { lyric?: unknown } } | null)?.lrc?.lyric;
+  if (typeof lrc !== "string" || !lrc.trim()) return null;
+  return parseLrc(lrc).length > 0 ? lrc.trim() : null;
+}
+
+const NETEASE_TIMEOUT_MS = 3500;
+const NETEASE_HEADERS = { Referer: "https://music.163.com/" };
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface LyricsProviderOptions {
@@ -122,6 +209,8 @@ export interface LyricsProviderOptions {
   /** Cooldown after a network error / timeout before retrying. Default 60 s. */
   errorCooldownMs?: number;
   baseUrl?: string;
+  /** NetEase Cloud Music base URL (fallback lyrics source). */
+  neteaseBaseUrl?: string;
   userAgent?: string;
   now?: () => number;
 }
@@ -152,6 +241,7 @@ export class LyricsProvider {
   private readonly negativeTtlMs: number;
   private readonly errorCooldownMs: number;
   private readonly baseUrl: string;
+  private readonly neteaseBaseUrl: string;
   private readonly userAgent: string;
   private readonly now: () => number;
 
@@ -170,6 +260,7 @@ export class LyricsProvider {
     this.negativeTtlMs = options.negativeTtlMs ?? 7 * 24 * 60 * 60 * 1000;
     this.errorCooldownMs = options.errorCooldownMs ?? 60_000;
     this.baseUrl = (options.baseUrl ?? "https://lrclib.net").replace(/\/+$/, "");
+    this.neteaseBaseUrl = (options.neteaseBaseUrl ?? "https://music.163.com").replace(/\/+$/, "");
     this.userAgent = options.userAgent ?? "SongRate (https://github.com/badsong520/SongRate)";
     this.now = options.now ?? (() => Date.now());
   }
@@ -291,33 +382,96 @@ export class LyricsProvider {
       const artist = (track.artist || "").trim();
       const durationSec = track.durationMs > 0 ? Math.round(track.durationMs / 1000) : 0;
 
-      // 1) Exact signature lookup.
-      const getParams = new URLSearchParams({ track_name: title });
-      if (artist && artist !== "Unknown") getParams.set("artist_name", artist);
-      if (track.album) getParams.set("album_name", track.album);
-      if (durationSec > 0) getParams.set("duration", String(durationSec));
-      const exact = await this.requestJson(`${this.baseUrl}/api/get?${getParams.toString()}`, controller.signal);
+      // 1) Exact title / artist on LRCLIB.
+      const exact = await this.lrclibLookup(title, artist, track.album, durationSec, controller.signal);
+      if (exact.kind === "found") return exact;
       if (exact.kind === "error") return { kind: "error" };
-      if (exact.kind === "ok") {
-        const lrc = syncedOf(exact.data as LrclibRecord);
-        if (lrc) return { kind: "found", lrc };
+
+      // 2) Cleaned title (strip "(Live)", "【官方MV】", "feat. ..." ...) on LRCLIB.
+      const cleaned = cleanTrackQuery(title, artist);
+      const cleanedDiffers = cleaned.title !== title || cleaned.artist !== artist;
+      if (cleanedDiffers && cleaned.title) {
+        const retry = await this.lrclibLookup(cleaned.title, cleaned.artist, "", durationSec, controller.signal);
+        if (retry.kind === "found") return retry;
+        if (retry.kind === "error") return { kind: "error" };
       }
 
-      // 2) Fallback search.
-      const searchParams = new URLSearchParams({ track_name: title });
-      if (artist && artist !== "Unknown") searchParams.set("artist_name", artist);
-      const search = await this.requestJson(`${this.baseUrl}/api/search?${searchParams.toString()}`, controller.signal);
-      // A transient search failure (429/5xx/network/timeout) is not a confirmed miss.
-      // Only a successful search response with no synced match may be negative-cached.
-      if (search.kind === "error") return { kind: "error" };
-      if (search.kind === "ok" && Array.isArray(search.data)) {
-        const best = pickBest(search.data as LrclibRecord[], title, artist, durationSec);
-        const lrc = best ? syncedOf(best) : null;
-        if (lrc) return { kind: "found", lrc };
-      }
-      return { kind: "missing" };
+      // 3) NetEase Cloud Music public search + lyric fallback (Chinese catalogue).
+      const queryTitle = cleaned.title || title;
+      const queryArtist = cleaned.artist && cleaned.artist !== "Unknown" ? cleaned.artist : "";
+      return await this.neteaseLookup(queryTitle, queryArtist, durationSec);
     } catch {
       return { kind: "error" };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async lrclibLookup(
+    title: string,
+    artist: string,
+    album: string,
+    durationSec: number,
+    signal: AbortSignal,
+  ): Promise<LookupOutcome> {
+    // 1) Exact signature lookup.
+    const getParams = new URLSearchParams({ track_name: title });
+    if (artist && artist !== "Unknown") getParams.set("artist_name", artist);
+    if (album) getParams.set("album_name", album);
+    if (durationSec > 0) getParams.set("duration", String(durationSec));
+    const exact = await this.requestJson(`${this.baseUrl}/api/get?${getParams.toString()}`, signal);
+    if (exact.kind === "error") return { kind: "error" };
+    if (exact.kind === "ok") {
+      const lrc = syncedOf(exact.data as LrclibRecord);
+      if (lrc) return { kind: "found", lrc };
+    }
+
+    // 2) Fallback search.
+    const searchParams = new URLSearchParams({ track_name: title });
+    if (artist && artist !== "Unknown") searchParams.set("artist_name", artist);
+    const search = await this.requestJson(`${this.baseUrl}/api/search?${searchParams.toString()}`, signal);
+    // A transient search failure (429/5xx/network/timeout) is not a confirmed miss.
+    // Only a successful search response with no synced match may be negative-cached.
+    if (search.kind === "error") return { kind: "error" };
+    if (search.kind === "ok" && Array.isArray(search.data)) {
+      const best = pickBest(search.data as LrclibRecord[], title, artist, durationSec);
+      const lrc = best ? syncedOf(best) : null;
+      if (lrc) return { kind: "found", lrc };
+    }
+    return { kind: "missing" };
+  }
+
+  /** NetEase fallback with its own strict 3.5 s timeout. Never throws. */
+  private async neteaseLookup(title: string, artist: string, durationSec: number): Promise<LookupOutcome> {
+    if (!title) return { kind: "missing" };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), NETEASE_TIMEOUT_MS);
+    try {
+      const params = new URLSearchParams({
+        s: artist ? `${title} ${artist}` : title,
+        type: "1",
+        limit: "8",
+        offset: "0",
+      });
+      const search = await this.requestJson(
+        `${this.neteaseBaseUrl}/api/search/get/web?${params.toString()}`,
+        controller.signal,
+        NETEASE_HEADERS,
+      );
+      if (search.kind === "error") return { kind: "missing" };
+      if (search.kind !== "ok") return { kind: "missing" };
+      const id = pickNeteaseSong(search.data, title, artist, durationSec);
+      if (id === null) return { kind: "missing" };
+      const lyric = await this.requestJson(
+        `${this.neteaseBaseUrl}/api/song/lyric?id=${encodeURIComponent(String(id))}&lv=1&kv=1&tv=-1`,
+        controller.signal,
+        NETEASE_HEADERS,
+      );
+      if (lyric.kind !== "ok") return { kind: "missing" };
+      const lrc = neteaseLyricOf(lyric.data);
+      return lrc ? { kind: "found", lrc } : { kind: "missing" };
+    } catch {
+      return { kind: "missing" };
     } finally {
       clearTimeout(timer);
     }
@@ -326,11 +480,12 @@ export class LyricsProvider {
   private async requestJson(
     url: string,
     signal: AbortSignal,
+    extraHeaders: Record<string, string> = {},
   ): Promise<{ kind: "ok"; data: unknown } | { kind: "notfound" } | { kind: "error" }> {
     try {
       const response = await this.fetchImpl(url, {
         signal,
-        headers: { Accept: "application/json", "User-Agent": this.userAgent },
+        headers: { Accept: "application/json", "User-Agent": this.userAgent, ...extraHeaders },
       });
       if (response.status === 404) return { kind: "notfound" };
       if (!response.ok) return { kind: "error" };

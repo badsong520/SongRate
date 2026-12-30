@@ -6,7 +6,7 @@ import {
   normalizeAppearance,
   type ScaleTarget,
 } from "../../shared/appearance";
-import { extractRoomId, type ConnectPlatform } from "../../shared/roomId";
+import { extractRoomId, shortLiveLinkHint, type ConnectPlatform } from "../../shared/roomId";
 import { formatSessionRanking } from "../../shared/leaderboardText";
 import { buildOverlaySearch, buildOverlayUrl } from "../../shared/overlayUrl";
 import { resolveDistributionMode } from "../../shared/distribution";
@@ -17,6 +17,13 @@ import type { AppSettings, LiveState } from "../../shared/types";
 import { htmlLang } from "../../shared/language";
 import { connectLive, fetchSettings, fetchState, post, saveSettings } from "../shared/api";
 import { localizeReason, localizeStatus, t, type Copy } from "../shared/i18n";
+import {
+  ManualGuide,
+  isDashboardPage,
+  markGuideDone,
+  shouldShowFirstVisitGuide,
+  type ManualView,
+} from "./ManualGuide";
 
 type Backdrop = "moonlit" | "ocean" | "preview" | "grid";
 
@@ -52,6 +59,8 @@ export function DashboardApp() {
   const [savedFlash, setSavedFlash] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [manualView, setManualView] = useState<ManualView>(() => (shouldShowFirstVisitGuide() ? "guide" : "closed"));
+  const manualButtonRef = useRef<HTMLButtonElement>(null);
   const [backdrop, setBackdrop] = useState<Backdrop>("moonlit");
   const [obsCopied, setObsCopied] = useState(() => readFlag(OBS_COPIED_KEY));
   const [onboardingHidden, setOnboardingHidden] = useState(() => readFlag(ONBOARDING_KEY));
@@ -146,6 +155,11 @@ export function DashboardApp() {
 
   if (!state || !draft) return <div className="boot">SongRate</div>;
 
+  const closeManual = () => {
+    if (manualView === "guide") markGuideDone();
+    setManualView("closed");
+  };
+
   const flashSaved = () => {
     setSavedFlash(true);
     window.setTimeout(() => setSavedFlash(false), 1400);
@@ -217,6 +231,7 @@ export function DashboardApp() {
         <div className="brand">
           <span className="logo">SR</span>
           <strong>SongRate</strong>
+          <UpdateBadge language={draft.language} />
         </div>
         <div className="top-actions">
           <button className={`connect-pill ${connected ? "live" : ""}`} onClick={() => setModalOpen(true)}>
@@ -227,6 +242,22 @@ export function DashboardApp() {
           <button className="obs-cta" onClick={() => void copyObs()}>
             {copied ? copy.copiedCheck : copy.copyObs}
           </button>
+          {isDashboardPage() && (
+            <button
+              ref={manualButtonRef}
+              type="button"
+              className="sr-help-trigger"
+              aria-haspopup="dialog"
+              aria-expanded={manualView === "manual"}
+              onClick={() => setManualView("manual")}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.25" stroke="currentColor" strokeWidth="1.3" />
+                <path d="M6.35 6.1a1.7 1.7 0 0 1 3.3.55c0 1.15-1.65 1.4-1.65 2.4M8 11.3h.01" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+              </svg>
+              {draft.language === "en" ? "User guide" : "使用说明"}
+            </button>
+          )}
           <button
             className="lang-pill"
             onClick={() => void commit({ language: draft.language === "zh" ? "en" : "zh" })}
@@ -411,6 +442,23 @@ export function DashboardApp() {
           onClose={() => setModalOpen(false)}
           onDraft={setDraft}
           onCommit={commit}
+        />
+      )}
+      {manualView !== "closed" && isDashboardPage() && (
+        <ManualGuide
+          key={manualView}
+          view={manualView}
+          language={draft.language}
+          copy={copy}
+          rating={draft.rating}
+          overlayUrl={overlayUrl}
+          onClose={closeManual}
+          onRestart={() => setManualView("guide")}
+          onOverlayCopied={() => {
+            setObsCopied(true);
+            writeFlag(OBS_COPIED_KEY);
+          }}
+          restoreFocus={() => manualButtonRef.current?.focus({ preventScroll: true })}
         />
       )}
       {drawerOpen && (
@@ -604,6 +652,17 @@ function ConnectModal({
           : copy.tiktokPlaceholder;
 
   const setRoom = (raw: string) => {
+    const shortHint = shortLiveLinkHint(raw);
+    if (shortHint) {
+      // Keep the short link visible and explain how to get the full live room link.
+      const connections = { ...draft.connections };
+      if (platform === "douyin") connections.douyinRoomId = raw.trim();
+      if (platform === "tiktok") connections.tiktokUsername = raw.trim();
+      onDraft({ ...draft, connections });
+      setConnectError(draft.language === "en" ? shortHint.en : shortHint.zh);
+      return;
+    }
+    if (connectError) setConnectError("");
     const extracted = extractRoomId(platform, raw);
     const connections = { ...draft.connections };
     if (platform === "bilibili") connections.bilibiliRoomId = extracted;
@@ -621,6 +680,11 @@ function ConnectModal({
   };
 
   const connect = async () => {
+    const shortHint = shortLiveLinkHint(value);
+    if (shortHint) {
+      setConnectError(draft.language === "en" ? shortHint.en : shortHint.zh);
+      return;
+    }
     const extracted = extractRoomId(platform, value);
     const connections = { ...draft.connections };
     if (platform === "bilibili") connections.bilibiliRoomId = extracted;
@@ -1073,6 +1137,36 @@ function SettingsDrawer({
             </p>
           )}
           <WebBridgeCopyButton copy={copy} />
+          {(draft.musicSource === "smtc" || draft.musicSource === "auto") && (
+            <div className="smtc-lock-setting">
+              <label className="check-row" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  type="checkbox"
+                  checked={draft.connections.smtcIgnoreBrowsers !== false}
+                  onChange={(event) =>
+                    void onCommit({
+                      connections: { ...draft.connections, smtcIgnoreBrowsers: event.target.checked },
+                    })
+                  }
+                />
+                {draft.language === "en"
+                  ? "Prefer music apps; ignore browser tabs (Windows SMTC)"
+                  : "优先识别音乐软件，忽略浏览器标签页（Windows SMTC）"}
+              </label>
+              <label>
+                {draft.language === "en" ? "Lock to music app (optional)" : "锁定音乐软件（可选）"}
+                <input
+                  defaultValue={draft.connections.smtcPreferredApp ?? ""}
+                  placeholder={draft.language === "en" ? "e.g. CloudMusic, QQMusic, Spotify" : "例如 CloudMusic、QQMusic、Spotify"}
+                  onBlur={(event) =>
+                    void onCommit({
+                      connections: { ...draft.connections, smtcPreferredApp: event.target.value.trim() },
+                    })
+                  }
+                />
+              </label>
+            </div>
+          )}
           {(draft.musicSource === "now-playing" || draft.musicSource === "auto") && (
             <label>
               {copy.nowPlayingPort}
@@ -1109,6 +1203,42 @@ function SettingsDrawer({
               })}
             </div>
             {draft.rating.ratingTimingMode === "during-song" && <p className="helper">{copy.ratingTimingHint}</p>}
+          </div>
+          <div className="timing-setting">
+            <span className="field-label">{draft.language === "en" ? "Score trigger" : "打分触发方式"}</span>
+            <div
+              className="source-seg timing-seg"
+              role="radiogroup"
+              aria-label={draft.language === "en" ? "Score trigger" : "打分触发方式"}
+            >
+              {([
+                ["any-number", draft.language === "en" ? "Any number" : "直接发数字"],
+                ["prefix", draft.language === "en" ? "Prefix only" : "带标记才算"],
+              ] as const).map(([id, label]) => {
+                const current = draft.rating.scoreTriggerMode === "prefix" ? "prefix" : "any-number";
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={current === id}
+                    className={current === id ? "on" : ""}
+                    onClick={() => setRating({ scoreTriggerMode: id })}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="helper">
+              {draft.rating.scoreTriggerMode === "prefix"
+                ? draft.language === "en"
+                  ? "Only explicit scores count: #8, #8.5, 8分, 评分8, 打分8.5, score 8. A bare “6” in chat is ignored."
+                  : "只有带标记的分数才计入：#8、#8.5、8分、评分8、打分8.5、score 8。聊天里随手发的「6」不会被当成打分。"
+                : draft.language === "en"
+                  ? "Any chat message that is just a number in range counts as a score. Switch to Prefix only if casual numbers get counted."
+                  : "范围内的纯数字弹幕都会算作打分。如果聊天里的数字被误计入，可切换为「带标记才算」。"}
+            </p>
           </div>
           <Stepper
             label={copy.ratingDurationShort}
@@ -1155,6 +1285,8 @@ function SettingsDrawer({
           />
           <BoardQuickActions copy={copy} language={draft.language} entries={state.leaderboard} />
         </section>
+
+        <BackupSection language={draft.language} onImported={onDraft} />
 
         <p className="drawer-foot">{copy.settingsLive}</p>
       </aside>
@@ -1361,5 +1493,154 @@ function WebBridgeCopyButton({ copy }: { copy: Copy }) {
       </button>
       <p className="helper">{copy.webBridgeHint}</p>
     </div>
+  );
+}
+
+interface VersionCheckInfo {
+  currentVersion: string;
+  latestVersion: string | null;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  checkedAt: string;
+  offline: boolean;
+}
+
+const RELEASES_PAGE = "https://github.com/badsong520/SongRate/releases";
+
+/** Subtle header control: shows the current version, and turns into an update pill when a newer release exists. */
+function UpdateBadge({ language }: { language: AppSettings["language"] }) {
+  const en = language === "en";
+  const [info, setInfo] = useState<VersionCheckInfo | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [note, setNote] = useState("");
+
+  const check = async (force: boolean) => {
+    setChecking(true);
+    try {
+      const response = await fetch("/api/version/check" + (force ? "?force=1" : ""), { cache: "no-store" });
+      const data = (await response.json()) as VersionCheckInfo;
+      setInfo(data);
+      if (force) {
+        if (data.offline) setNote(en ? "Could not reach GitHub" : "暂时无法连接 GitHub");
+        else if (!data.hasUpdate) setNote(en ? "Up to date" : "已是最新版本");
+        else setNote("");
+        window.setTimeout(() => setNote(""), 2600);
+      }
+    } catch {
+      if (force) {
+        setNote(en ? "Check failed" : "检查失败");
+        window.setTimeout(() => setNote(""), 2600);
+      }
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    void check(false);
+    // Run once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (info?.hasUpdate) {
+    return (
+      <a
+        className="sr-update-pill has-update"
+        href={info.releaseUrl || RELEASES_PAGE}
+        target="_blank"
+        rel="noreferrer"
+        title={en ? "Current " + info.currentVersion : "当前版本 " + info.currentVersion}
+      >
+        {en ? "Update " + info.latestVersion : "发现新版本 " + info.latestVersion}
+      </a>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="sr-update-pill"
+      disabled={checking}
+      onClick={() => void check(true)}
+      title={info ? "v" + info.currentVersion : undefined}
+    >
+      {note || (checking ? (en ? "Checking…" : "检查中…") : en ? "Check for updates" : "检查更新")}
+    </button>
+  );
+}
+
+function downloadUrl(url: string, filename: string): void {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+/** Settings backup / restore (secrets excluded) and session song rating CSV export. */
+function BackupSection({
+  language,
+  onImported,
+}: {
+  language: AppSettings["language"];
+  onImported: (settings: AppSettings) => void;
+}) {
+  const en = language === "en";
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [message, setMessage] = useState("");
+
+  const importFile = async (file: File) => {
+    try {
+      const parsed = JSON.parse(await file.text()) as unknown;
+      const response = await fetch("/api/settings/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed),
+      });
+      const data = (await response.json()) as { ok?: boolean; settings?: AppSettings; error?: string };
+      if (!response.ok || !data.ok || !data.settings) throw new Error(data.error || String(response.status));
+      onImported(data.settings);
+      setMessage(en ? "Settings imported" : "配置已导入");
+    } catch {
+      setMessage(en ? "Import failed: not a valid SongRate settings file" : "导入失败：不是有效的 SongRate 配置文件");
+    }
+  };
+
+  return (
+    <section className="backup-section">
+      <h3>{en ? "Backup & export" : "备份与导出"}</h3>
+      <div className="board-actions">
+        <button className="subtle-pill" onClick={() => downloadUrl("/api/settings/export", "songrate-settings.json")}>
+          {en ? "Export settings" : "导出配置"}
+        </button>
+        <button className="subtle-pill" onClick={() => fileRef.current?.click()}>
+          {en ? "Import settings" : "导入配置"}
+        </button>
+        <button className="subtle-pill" onClick={() => downloadUrl("/api/session/export.csv", "songrate-session-songs.csv")}>
+          {en ? "Export song ratings (CSV)" : "导出歌单评分 (CSV)"}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void importFile(file);
+          }}
+        />
+      </div>
+      <p className="helper">
+        {en
+          ? "Exported settings never include your Bilibili SESSDATA or TikTok API key."
+          : "导出的配置不包含 B 站 SESSDATA 和 TikTok API Key，避免误分享泄露。"}
+      </p>
+      {message && (
+        <p className="helper" role="status">
+          {message}
+        </p>
+      )}
+    </section>
   );
 }

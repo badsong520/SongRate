@@ -16,6 +16,7 @@ import { saveSettings } from "../shared/api";
 import {
   clampModulePoint,
   defaultModuleLayout,
+  overlayViewportFitScale,
   readStoredModulePositions,
   type ModuleLayout,
 } from "./moduleLayout";
@@ -95,7 +96,17 @@ export function useModuleDrag(options: {
   });
   const frame = useRef(0);
   const lastTs = useRef(0);
-  const scaleRef = useRef(options.scale);
+  // Small OBS browser sources: shrink the whole stack just enough to stay inside the viewport.
+  const fitScale = overlayViewportFitScale({
+    coverVisible: options.coverVisible,
+    viewportWidth: viewport.width,
+    viewportHeight: viewport.height,
+    scale: options.scale,
+    scales: options.scales,
+  });
+  const effectiveScale = options.scale * fitScale;
+
+  const scaleRef = useRef(effectiveScale);
   const viewportRef = useRef(viewport);
   const layoutRef = useRef<ModuleLayout | null>(null);
   const onActivateRef = useRef(options.onActivate);
@@ -103,7 +114,7 @@ export function useModuleDrag(options: {
   const scalesRef = useRef(options.scales ?? {});
   const savedKey = JSON.stringify(normalizeModulePositions(options.saved ?? EMPTY_MODULE_POSITIONS));
   placementsRef.current = placements;
-  scaleRef.current = options.scale;
+  scaleRef.current = effectiveScale;
   viewportRef.current = viewport;
   onActivateRef.current = options.onActivate;
   persistPositionsRef.current = options.persistPositions !== false;
@@ -114,7 +125,7 @@ export function useModuleDrag(options: {
     coverVisible: options.coverVisible,
     viewportWidth: viewport.width,
     viewportHeight: viewport.height,
-    scale: options.scale,
+    scale: effectiveScale,
     scales: options.scales,
   });
   layoutRef.current = layout;
@@ -174,8 +185,8 @@ export function useModuleDrag(options: {
       };
     }
     const savedPixels = pctToPixels(savedPlacement, viewport.width, viewport.height);
-    const point = clampModulePoint(savedPixels, box, viewport.width, viewport.height, options.scale);
-    const visualWidth = box.width * options.scale * (scalesRef.current[id] ?? 1);
+    const point = clampModulePoint(savedPixels, box, viewport.width, viewport.height, effectiveScale);
+    const visualWidth = box.width * effectiveScale * (scalesRef.current[id] ?? 1);
     const x = savedPlacement.dockSide ? dockedX(savedPlacement.dockSide, visualWidth, viewport.width) : point.x;
     return { x, y: point.y, dockSide: savedPlacement.dockSide, collapsed: savedPlacement.collapsed };
   };
@@ -222,7 +233,7 @@ export function useModuleDrag(options: {
   useEffect(() => {
     if (dragRef.current) return;
     syncFromPlacements(placementsRef.current, false);
-  }, [viewport.width, viewport.height, options.position, options.coverVisible, options.scale, layout.nowPlaying.x, layout.rating.y]);
+  }, [viewport.width, viewport.height, options.position, options.coverVisible, effectiveScale, layout.nowPlaying.x, layout.rating.y]);
 
   useEffect(() => {
     if (!options.saved || dragRef.current) return;

@@ -1,11 +1,11 @@
 # SongRate
 
-![Demo / Pre-release](https://img.shields.io/badge/Demo%20%2F%20Pre--release-v0.2.0--demo-orange)
+![Demo / Pre-release](https://img.shields.io/badge/Demo%20%2F%20Pre--release-v0.3.0--demo-orange)
 
 [简体中文](README.md)
 
 > [!WARNING]
-> This is an **early Demo preview (`v0.2.0-demo`)** for testing and community feedback. 当前为 **Demo 测试版（`v0.2.0-demo`）**，用于测试和收集社区反馈。
+> This is a **Demo 3 preview / Pre-release (`v0.3.0-demo`)** for testing and community feedback. 当前为 **Demo 3 测试版（`v0.3.0-demo`）**，用于测试和收集社区反馈。
 >
 > Verified so far: automated tests, the dark studio dashboard v2, the Liquid Glass OBS overlay, and read-only protocol checks. 已经验证：自动化测试、深色工作室控制台 v2、Liquid Glass OBS 叠加层，以及只读协议检查。
 >
@@ -15,6 +15,17 @@
 > Releases: [https://github.com/badsong520/SongRate/releases](https://github.com/badsong520/SongRate/releases)
 
 Live song rating overlay for streamers. SongRate watches the current track, lets viewers rate it during playback or after it ends, reads 1–10 scores from chat, and shows a transparent overlay for OBS.
+
+## What's new in v0.3.0-demo (Demo 3 preview)
+
+- **Check for updates**: a subtle "Check for updates" button in the dashboard header compares against GitHub Releases (pre-releases included) and turns into an update pill linking to the release page. Offline or rate-limited checks fail silently.
+- **Export / import settings**: export `songrate-settings.json` from the settings drawer and import it after upgrading to a new folder. Bilibili SESSDATA and the TikTok API key are stripped from exports.
+- **Export song ratings (CSV)**: export this session's rated songs (title, artist, average, votes, settled time) as UTF-8 CSV with BOM so Excel on Windows shows Chinese correctly.
+- **Clean switch between rooms / platforms**: connecting a new room stops connections on other platforms first, and late messages from stopped connections are dropped.
+- **Small OBS canvas auto-fit**: with a small browser source such as `520×180` or `600×200`, the overlay scales down to stay inside the frame; `1920×1080` is unchanged.
+- **Unified vinyl cover**: songs without artwork, or whose cover fails to load, show one clean vinyl record image.
+- **No demo tracks in production**: without `SONGRATE_DEMO_MODE=1`, a saved `demo` music source stays idle instead of showing demo songs.
+- Also includes the built-in user guide and first-run tour, music-app priority with progress interpolation, lyric title cleanup with NetEase fallback, prefix-only scoring, automatic port fallback, and the SongRate Companion browser extension (`extension/`).
 
 ## What's new in v0.2.0-demo
 

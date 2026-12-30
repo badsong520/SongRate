@@ -17,6 +17,7 @@ import { RatingMorph } from "./RatingMorph";
 import { RollingScore } from "./RollingScore";
 import { VoteBubble } from "./VoteBubble";
 import { LineRating } from "./LineRating";
+import { VINYL_COVER_DATA_URL, coverOrVinyl } from "../../shared/vinylCover";
 
 const CHIP_GAP_MS = 1000;
 const MAX_ONSCREEN_BUBBLES = 8;
@@ -107,6 +108,22 @@ function CountdownBar({
   );
 }
 
+function PlaybackProgress({ positionMs, durationMs, idle }: { positionMs: number; durationMs: number; idle?: boolean }) {
+  const duration = Math.max(0, durationMs || 0);
+  const position = idle || duration <= 0 ? 0 : Math.min(duration, Math.max(0, positionMs || 0));
+  const ratio = idle || duration <= 0 ? 0 : position / duration;
+  return (
+    <div className={"playback-progress " + (idle ? "idle" : "")} aria-hidden="true">
+      <div className="playback-progress-track">
+        <div className="playback-progress-fill" style={{ transform: "scaleX(" + ratio.toFixed(4) + ")" }} />
+      </div>
+      <span className="playback-progress-time">
+        {idle || duration <= 0 ? "0:00 / 0:00" : formatClock(position) + " / " + formatClock(duration)}
+      </span>
+    </div>
+  );
+}
+
 function Cover({
   track,
   show,
@@ -118,10 +135,21 @@ function Cover({
   spin?: boolean;
   playing?: boolean;
 }) {
-  if (!show || !track.coverUrl) return null;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!show) return null;
+  const wanted = coverOrVinyl(track.coverUrl);
+  // A cover that cannot be fetched falls back to the one unified vinyl disc.
+  const src = failedSrc === wanted ? VINYL_COVER_DATA_URL : wanted;
   return (
     <span className={`cover-wrap ${spin ? "spin" : ""} ${spin && playing ? "playing" : ""}`}>
-      <img className="cover" src={track.coverUrl} alt="" />
+      <img
+        className="cover"
+        src={src}
+        alt=""
+        onError={() => {
+          if (src !== VINYL_COVER_DATA_URL) setFailedSrc(wanted);
+        }}
+      />
     </span>
   );
 }
@@ -196,11 +224,14 @@ export function OverlayApp() {
 
   const track = state?.playback.track ?? null;
   const lyricLine = showLyrics ? state?.playback.lyric?.currentLine ?? null : null;
-  const coverVisible = Boolean(showCover && track?.coverUrl);
+  // Missing artwork shows the unified vinyl disc instead of hiding the cover slot.
+  const coverVisible = Boolean(showCover && track);
+  // Production idle (no real song connected): show the resting now-playing card instead of hiding it.
+  const idleNowPlaying = Boolean(!track && state && state.demoMode !== true && showNowPlaying);
   const titleVisible = Boolean(showTitle && track);
   const lyricsVisible = Boolean(lyricLine);
   const nowPlayingVisible = Boolean(showNowPlaying && track && (coverVisible || titleVisible || lyricsVisible));
-  const discMode = coverVisible;
+  const discMode = idleNowPlaying ? showCover : coverVisible;
 
   const liveRating = state?.rating ?? null;
   const liveFinal = state?.finalRating ?? null;
@@ -227,7 +258,7 @@ export function OverlayApp() {
   // The dashboard preview (?preview=1) always mirrors the real live state; no placeholder scores.
   const ratingExpanded = Boolean(showRating && (phase === "rating" || phase === "settlement"));
   const distribution = liveRating?.distribution ?? liveFinal?.distribution ?? heldRating.current?.distribution ?? [];
-  const ratingCoverVisible = Boolean(showCover && ratingTrack?.coverUrl);
+  const ratingCoverVisible = Boolean(showCover && ratingTrack);
   const liveAverage = liveRating?.average ?? liveFinal?.average ?? heldRating.current?.average ?? null;
   const liveVotes = liveRating?.voterCount ?? liveFinal?.voterCount ?? heldRating.current?.voterCount ?? 0;
   const displayRatingTrack = ratingTrack;
@@ -240,7 +271,7 @@ export function OverlayApp() {
   });
   const moduleDrag = useModuleDrag({
     position,
-    coverVisible,
+    coverVisible: coverVisible || idleNowPlaying,
     scale: scale * (previewMode ? PREVIEW_MODULE_SCALE : 1) * appearance.scaleAll,
     scales: {
       nowPlaying: appearance.scaleNowPlaying,
@@ -405,16 +436,14 @@ export function OverlayApp() {
             mode={discMode ? "disc" : "bar"}
             expanded={nowOpen}
             dock={nowDock}
-            signature={`${track.id}:${showTitle}:${showLyrics}:${lyricLine ?? ""}`}
+            signature={track.id + ":" + showTitle + ":" + showLyrics + ":" + (lyricLine ?? "")}
             disc={
-              discMode && track.coverUrl ? (
-                <span className={`cover-wrap spin ${state?.playback.state === "playing" ? "playing" : ""}`}>
-                  <img className="cover" src={track.coverUrl} alt="" />
-                </span>
+              discMode ? (
+                <Cover track={track} show spin playing={state?.playback.state === "playing"} />
               ) : null
             }
           >
-            {(titleVisible || lyricsVisible) && (
+            {(titleVisible || showLyrics) && (
               <div className="now-meta">
                 {titleVisible && (
                   <>
@@ -423,12 +452,40 @@ export function OverlayApp() {
                     <Marquee text={track.artist} enabled={marquee} speed={marqueeSpeed} className="artist" />
                   </>
                 )}
-                {lyricsVisible && lyricLine && (
+                {lyricsVisible && lyricLine ? (
                   <Marquee key={lyricLine} text={lyricLine} enabled={marquee} speed={marqueeSpeed} className="lyric lyric-swap" />
-                )}
+                ) : showLyrics ? (
+                  <span className="lyric lyric-empty">无</span>
+                ) : null}
               </div>
             )}
-            <span className={`pulse ${state?.playback.state === "playing" ? "on" : ""}`} />
+            <span className={"pulse " + (state?.playback.state === "playing" ? "on" : "")} />
+          </NowPlayingMorph>
+        )}
+        {idleNowPlaying && (
+          <NowPlayingMorph
+            mode={discMode ? "disc" : "bar"}
+            expanded={nowOpen}
+            dock={nowDock}
+            signature={"idle:" + showTitle + ":" + showLyrics}
+            disc={
+              discMode ? (
+                <span className="cover-wrap idle-cover">
+                  <img className="cover" src={VINYL_COVER_DATA_URL} alt="" />
+                </span>
+              ) : null
+            }
+          >
+            <div className="now-meta idle-meta">
+              {showTitle && (
+                <>
+                  <span className="eyebrow">{copy.nowPlaying}</span>
+                  <span className="title idle-title">无</span>
+                </>
+              )}
+              {showLyrics && <span className="lyric lyric-empty">无</span>}
+              <PlaybackProgress positionMs={0} durationMs={0} idle />
+            </div>
           </NowPlayingMorph>
         )}
         </div>

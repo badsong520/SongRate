@@ -676,3 +676,26 @@ a { color: var(--accent-mint); }
 /* Web player bridge copy */
 .web-bridge-copy { display: grid; gap: 4px; margin: 4px 0 10px; justify-items: start; }
 .web-bridge-btn { height: auto; min-height: 28px; padding: 4px 10px; border: 1px solid rgba(255, 255, 255, 0.1); }
+
+/* Demo 3: subtle update check pill in the header */
+.sr-update-pill {
+  margin-left: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(226, 232, 240, 0.62);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sr-update-pill:hover { color: rgba(241, 245, 249, 0.9); border-color: rgba(255, 255, 255, 0.2); }
+.sr-update-pill.has-update {
+  color: #0b1220;
+  background: linear-gradient(135deg, #b6eee0, #8fd3ff);
+  border-color: transparent;
+  font-weight: 600;
+}
+.backup-section .board-actions { flex-wrap: wrap; }

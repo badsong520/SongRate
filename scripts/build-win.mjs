@@ -31,6 +31,9 @@ mkdirSync(outDir, { recursive: true });
 run(bun, [
   "build",
   "--compile",
+  // Keep the optional AGPL-3.0 tiktok-live-connector out of the MIT Windows executable.
+  "--external",
+  "tiktok-live-connector",
   "--target=bun-windows-x64",
   "--outfile",
   join(outDir, "SongRate.exe"),
@@ -41,6 +44,9 @@ cpSync(join(root, "dist", "web"), join(outDir, "dist", "web"), { recursive: true
 cpSync(join(root, "AI_SETUP.md"), join(outDir, "AI_SETUP.md"));
 cpSync(join(root, "llms.txt"), join(outDir, "llms.txt"));
 cpSync(join(root, "LICENSE"), join(outDir, "LICENSE"));
+if (existsSync(join(root, "extension"))) {
+  cpSync(join(root, "extension"), join(outDir, "extension"), { recursive: true });
+}
 writeFileSync(
   join(outDir, "Start-SongRate.bat"),
   [
@@ -59,7 +65,7 @@ writeFileSync(
 writeFileSync(
   join(outDir, "README.txt"),
   [
-    "SongRate Windows x64 portable — Demo 测试版 / Demo Preview v0.2.0-demo",
+    "SongRate Windows x64 portable — Demo 测试版 / Demo Preview v0.3.0-demo",
     "",
     "This is an early Demo preview for testing and community feedback.",
     "Windows 11 double-click launch, SmartScreen, real player capture, and long OBS sessions still need verification.",
@@ -71,6 +77,7 @@ writeFileSync(
     "No Node.js install is required.",
     "Keep dist\\web next to SongRate.exe so the dashboard, overlay, preview backdrops, and Inter fonts can load.",
     "Keep this window open while streaming. Minimize it if needed; closing it stops the plugin.",
+    "Optional Chrome/Edge companion extension (Douyin/TikTok live chat & web music sync): load the extension\\ folder in chrome://extensions (Developer mode -> Load unpacked).",
     "",
   ].join("\r\n"),
 );

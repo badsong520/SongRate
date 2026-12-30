@@ -3,7 +3,7 @@ import { DemoMusicSource } from "./demo.js";
 import { IdleMusicSource } from "./idle.js";
 import type { LyricsProvider } from "./lyricsProvider.js";
 import { NowPlayingMusicSource } from "./nowPlaying.js";
-import { SmtcMusicSource } from "./smtc.js";
+import { SmtcMusicSource, type SmtcSelectionOptions } from "./smtc.js";
 import type { MusicSource } from "./types.js";
 import type { WebIngestMusicAdapter } from "./webIngest.js";
 
@@ -14,6 +14,8 @@ export interface AutoMusicSourceExtras {
   webIngest?: WebIngestMusicAdapter | null;
   /** Synced-lyrics lookup used to fill in lyrics that the active source cannot provide (e.g. Windows SMTC). */
   lyricsProvider?: LyricsProvider | null;
+  /** Live SMTC music-app lock settings (ignore browsers / preferred app). */
+  getSmtcSelectionOptions?: () => SmtcSelectionOptions;
 }
 
 
@@ -167,7 +169,7 @@ export class AutoMusicSource implements MusicSource {
   private create(choice: AutoChoice): MusicSource {
     if (choice === "web-ingest" && this.extras.webIngest) return this.extras.webIngest;
     if (choice === "now-playing") return new NowPlayingMusicSource(this.nowPlayingUrl);
-    if (choice === "smtc") return new SmtcMusicSource();
+    if (choice === "smtc") return new SmtcMusicSource({ getSelectionOptions: this.extras.getSmtcSelectionOptions });
     if (choice === "idle") return new IdleMusicSource();
     return this.demo;
   }

@@ -113,6 +113,10 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
     next.rating.ratingTimingMode,
     normalizeRatingTimingMode(base.rating.ratingTimingMode),
   );
+  next.rating.scoreTriggerMode = normalizeScoreTriggerMode(
+    next.rating.scoreTriggerMode,
+    normalizeScoreTriggerMode(base.rating.scoreTriggerMode),
+  );
   return next;
 }
 
@@ -123,6 +127,15 @@ export function normalizeRatingTimingMode(
 ): "during-song" | "after-song" {
   if (value === "during-song" || value === "after-song") return value;
   return fallback === "during-song" ? "during-song" : "after-song";
+}
+
+/** Strictly accepts "any-number" | "prefix"; anything else keeps the fallback (default "any-number"). */
+export function normalizeScoreTriggerMode(
+  value: unknown,
+  fallback: "any-number" | "prefix" = "any-number",
+): "any-number" | "prefix" {
+  if (value === "any-number" || value === "prefix") return value;
+  return fallback === "prefix" ? "prefix" : "any-number";
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -153,6 +166,19 @@ function normalizeConnections(
     const fallback = typeof previous[key] === "string" ? previous[key] : DEFAULT_SETTINGS.connections[key];
     next[key] = fallback;
   }
+  // SMTC music-app lock: boolean defaults to true; preferred app is a trimmed string.
+  next.smtcIgnoreBrowsers =
+    typeof next.smtcIgnoreBrowsers === "boolean"
+      ? next.smtcIgnoreBrowsers
+      : typeof previous.smtcIgnoreBrowsers === "boolean"
+        ? previous.smtcIgnoreBrowsers
+        : true;
+  next.smtcPreferredApp =
+    typeof next.smtcPreferredApp === "string"
+      ? next.smtcPreferredApp.trim().slice(0, 120)
+      : typeof previous.smtcPreferredApp === "string"
+        ? previous.smtcPreferredApp
+        : "";
   return next;
 }
 

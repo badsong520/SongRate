@@ -104,7 +104,7 @@ export class TikTokChatAdapter implements ChatAdapter {
         ...this.status,
         status: "error",
         detail: missing
-          ? "tiktok-live-connector is not installed. Run npm install, or push chat to /api/chat/ingest."
+          ? "TikTok 直连组件 tiktok-live-connector 未安装（可选依赖）。推荐改用 SongRate Companion 轻量浏览器扩展推送 TikTok 网页弹幕，或把弹幕推到 /api/chat/ingest。 / tiktok-live-connector is not installed (optional dependency). Use the SongRate Companion browser extension to forward TikTok web chat, or push chat to /api/chat/ingest."
           : message,
       };
       if (!missing) this.scheduleReconnect(message);

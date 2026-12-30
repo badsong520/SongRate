@@ -101,11 +101,12 @@ describe("fix 1: production vs demo mode", () => {
     }
   }, 15000);
 
-  it("explicit demo music source still plays demo tracks in production", async () => {
+  it("explicit demo music source stays idle in production (demo tracks need SONGRATE_DEMO_MODE=1)", async () => {
     const { app, base } = await startApp(false, "demo");
     try {
-      const s = await waitFor(base, (x) => x.playback.track?.source === "demo");
-      expect(s.playback.track?.title).toBeTruthy();
+      await new Promise((r) => setTimeout(r, 800));
+      const s = (await (await fetch(`${base}/api/state`)).json()) as { playback: { track: unknown } };
+      expect(s.playback.track).toBeNull();
     } finally {
       await app.close();
     }

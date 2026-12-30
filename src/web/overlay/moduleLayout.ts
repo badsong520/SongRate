@@ -104,3 +104,34 @@ export function writeStoredModulePositions(value: unknown): void {
     // Ignore quota or private-mode failures; server settings remain the source of truth.
   }
 }
+
+/**
+ * Scale factor (<= 1) that keeps the default module stack inside a small OBS browser source
+ * (e.g. 520x180 or 600x200). Returns exactly 1 whenever the stack already fits, so a
+ * 1920x1080 source looks identical to before.
+ */
+export function overlayViewportFitScale(options: {
+  coverVisible: boolean;
+  viewportWidth: number;
+  viewportHeight: number;
+  scale?: number;
+  scales?: Partial<Record<OverlayModuleId, number>>;
+}): number {
+  const vw = options.viewportWidth;
+  const vh = options.viewportHeight;
+  if (!(vw > 0) || !(vh > 0)) return 1;
+  const scale = options.scale ?? 1;
+  const scaleOf = (id: OverlayModuleId) => scale * (options.scales?.[id] ?? 1);
+  const nowHeight = options.coverVisible ? 112 : 88;
+  // Module boxes shrink with scale, but the gaps between them stay STACK_GAP px.
+  const scaledModules =
+    nowHeight * scaleOf("nowPlaying") + 178 * scaleOf("rating") + 94 * scaleOf("leaderboard");
+  const fixedGaps = STACK_GAP * 2;
+  const stackWidth = overlayStackWidth(options.coverVisible, vw);
+  const margin = 8;
+  const fitH = (vh - STACK_TOP - STACK_BOTTOM - fixedGaps) / Math.max(1, scaledModules);
+  const fitW = (vw - margin * 2) / Math.max(1, stackWidth * scale);
+  const fit = Math.min(1, fitH, fitW);
+  if (!Number.isFinite(fit) || fit >= 1) return 1;
+  return Math.max(0.15, fit);
+}

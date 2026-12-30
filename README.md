@@ -1,11 +1,11 @@
 # SongRate
 
-![Demo / Pre-release](https://img.shields.io/badge/Demo%20%2F%20Pre--release-v0.2.0--demo-orange)
+![Demo / Pre-release](https://img.shields.io/badge/Demo%20%2F%20Pre--release-v0.3.0--demo-orange)
 
 [English](README.en.md)
 
 > [!WARNING]
-> 当前为 **Demo 测试版（`v0.2.0-demo`）**，用于测试和收集社区反馈。This is an **early Demo preview (`v0.2.0-demo`)** for testing and community feedback.
+> 当前为 **Demo 3 测试版（`v0.3.0-demo`）**，用于测试和收集社区反馈。This is a **Demo 3 preview (`v0.3.0-demo`)** for testing and community feedback.
 >
 > 已经验证：自动化测试、深色工作室控制台 v2、Liquid Glass OBS 叠加层，以及只读协议检查。Verified so far: automated tests, the dark studio dashboard v2, the Liquid Glass OBS overlay, and read-only protocol checks.
 >
@@ -15,6 +15,17 @@
 > 下载 / Releases: [https://github.com/badsong520/SongRate/releases](https://github.com/badsong520/SongRate/releases)
 
 面向主播的直播歌曲评分叠加层。SongRate 识别当前播放的歌曲，可在播歌中或切歌后让观众评分，从弹幕读取 1–10 分，并把结果展示在可供 OBS 使用的透明叠加层上。
+
+## v0.3.0-demo（Demo 3 测试版）新功能
+
+- **检查更新**：控制台左上角新增低调的「检查更新」按钮，自动对比 GitHub Releases（含预发布版）；发现新版本时变成「发现新版本」提示，点击直达发布页。离线或被限流时静默忽略。
+- **配置导出 / 导入**：设置抽屉底部可「导出配置」为 `songrate-settings.json`，升级换目录后可「导入配置」恢复。导出文件会去掉 B 站 SESSDATA 和 TikTok API Key，避免误分享泄露。
+- **导出歌单评分 (CSV)**：一键导出本场已评分歌曲（歌名、歌手、均分、票数、结算时间），CSV 带 UTF-8 BOM，Windows Excel 打开中文不乱码。
+- **切换直播间 / 平台时清理旧连接**：连接新直播间前会停止其他平台的旧连接，已停止连接的迟到弹幕会被丢弃，不会混入新一场打分。
+- **OBS 小画布自适应**：OBS 浏览器源设成 `520×180`、`600×200` 等小尺寸时，挂件会自动缩小并保持在画面内；`1920×1080` 显示不变。
+- **统一黑胶唱片封面**：歌曲没有封面或封面加载失败时，统一显示同一张简洁的黑胶唱片图。
+- **正式模式不出现演示曲**：未开启 `SONGRATE_DEMO_MODE=1` 时，即使配置里音乐来源为 demo，也只显示等待音乐，不显示演示歌曲。
+- 另含内置「使用说明」与首次打开引导、音乐软件优先识别与进度补帧、歌词歌名清洗与网易云兜底、带标记才算打分、端口占用自动顺延、SongRate Companion 浏览器扩展（`extension/`）。
 
 ## v0.2.0-demo 新功能
 
