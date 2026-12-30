@@ -57,23 +57,23 @@ jobs:
               echo "## SongRate Minimal ${RAW_TAG}（测试预览版 / Preview）"
               cat <<'EOF'
 
-当前为预发布版本，用于测试和收集社区反馈。
-This is a pre-release build for testing and community feedback.
+          当前为预发布版本，用于测试和收集社区反馈。
+          This is a pre-release build for testing and community feedback.
 
-### 下载与校验 / Download & Verify
-1. 下载 `SongRate-Minimal-win-x64.zip` 并解压到任意本地目录（勿在压缩包内直接运行）。
-2. 可选：使用 `Get-FileHash SongRate-Minimal-win-x64.zip -Algorithm SHA256` 与 `SHA256SUMS.txt` 核对。
-3. 双击 `Start-SongRate-Minimal.bat`（或 `SongRate-Minimal.exe`）启动，浏览器打开 `http://127.0.0.1:8787/dashboard`。
+          ### 下载与校验 / Download & Verify
+          1. 下载 `SongRate-Minimal-win-x64.zip` 并解压到任意本地目录（勿在压缩包内直接运行）。
+          2. 可选：使用 `Get-FileHash SongRate-Minimal-win-x64.zip -Algorithm SHA256` 与 `SHA256SUMS.txt` 核对。
+          3. 双击 `Start-SongRate-Minimal.bat`（或 `SongRate-Minimal.exe`）启动，浏览器打开 `http://127.0.0.1:8787/dashboard`。
 
-### 作者 / Credits
-1. **果冻殿下** (`@badsong520`)
-2. **歪比**（测试者 / Tester）
-3. **Grok Bot**
-4. **编程助手（Grok Build）**
-5. **视觉设计**
+          ### 作者 / Credits
+          1. **果冻殿下** (`@badsong520`)
+          2. **歪比**（测试者 / Tester）
+          3. **Grok Bot**
+          4. **编程助手（Grok Build）**
+          5. **视觉设计**
 
-仓库 / Repository: https://github.com/badsong520/SongRate/tree/minimal
-EOF
+          仓库 / Repository: https://github.com/badsong520/SongRate/tree/minimal
+          EOF
             } > release/RELEASE_BODY.md
           else
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
@@ -82,26 +82,26 @@ EOF
               echo "## SongRate Minimal ${RAW_TAG}"
               cat <<'EOF'
 
-### 下载与启动 / Download & Quick Start
-1. 下载 `SongRate-Minimal-win-x64.zip` 并右键「全部解压缩」到本地文件夹（勿在压缩包内直接运行）。
-2. 双击 `Start-SongRate-Minimal.bat`（或 `SongRate-Minimal.exe`）启动，浏览器将自动打开控制台（`http://127.0.0.1:8787/dashboard`）。
-3. 在 OBS 中添加浏览器源：`http://127.0.0.1:8787/overlay`（`1920×1080`）。
+          ### 下载与启动 / Download & Quick Start
+          1. 下载 `SongRate-Minimal-win-x64.zip` 并右键「全部解压缩」到本地文件夹（勿在压缩包内直接运行）。
+          2. 双击 `Start-SongRate-Minimal.bat`（或 `SongRate-Minimal.exe`）启动，浏览器将自动打开控制台（`http://127.0.0.1:8787/dashboard`）。
+          3. 在 OBS 中添加浏览器源：`http://127.0.0.1:8787/overlay`（`1920×1080`）。
 
-Download `SongRate-Minimal-win-x64.zip`, extract it to a local folder, and run `Start-SongRate-Minimal.bat` (or `SongRate-Minimal.exe`).
+          Download `SongRate-Minimal-win-x64.zip`, extract it to a local folder, and run `Start-SongRate-Minimal.bat` (or `SongRate-Minimal.exe`).
 
-### 校验与安全提示 / Checksum & SmartScreen
-- 校验文件：`Get-FileHash .\SongRate-Minimal-win-x64.zip -Algorithm SHA256`，与附件 `SHA256SUMS.txt` 对比。
-- Windows 程序未做商业代码签名，若 SmartScreen 提示「Windows 已保护你的电脑」，确认来自本仓库 Releases 后点「更多信息」→「仍要运行」。
+          ### 校验与安全提示 / Checksum & SmartScreen
+          - 校验文件：`Get-FileHash .\SongRate-Minimal-win-x64.zip -Algorithm SHA256`，与附件 `SHA256SUMS.txt` 对比。
+          - Windows 程序未做商业代码签名，若 SmartScreen 提示「Windows 已保护你的电脑」，确认来自本仓库 Releases 后点「更多信息」→「仍要运行」。
 
-### 作者 / Credits
-1. **果冻殿下** (`@badsong520`)
-2. **歪比**（测试者 / Tester）
-3. **Grok Bot**
-4. **编程助手（Grok Build）**
-5. **视觉设计**
+          ### 作者 / Credits
+          1. **果冻殿下** (`@badsong520`)
+          2. **歪比**（测试者 / Tester）
+          3. **Grok Bot**
+          4. **编程助手（Grok Build）**
+          5. **视觉设计**
 
-仓库 / Repository: https://github.com/badsong520/SongRate/tree/minimal
-EOF
+          仓库 / Repository: https://github.com/badsong520/SongRate/tree/minimal
+          EOF
             } > release/RELEASE_BODY.md
           fi
 
