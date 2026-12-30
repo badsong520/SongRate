@@ -56,6 +56,7 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
   next.overlay.showTitle = next.overlay.showTitle !== false;
   next.overlay.showLyrics = next.overlay.showLyrics !== false;
   next.overlay.marquee = next.overlay.marquee !== false;
+  next.overlay.brightSceneFallback = next.overlay.brightSceneFallback === true;
   next.overlay.showNowPlaying = next.overlay.showNowPlaying !== false;
   next.overlay.showRating = next.overlay.showRating !== false;
   const overlayPatch = isObject(patch.overlay) ? patch.overlay : null;

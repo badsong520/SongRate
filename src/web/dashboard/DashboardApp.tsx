@@ -256,6 +256,36 @@ export function DashboardApp() {
           {state?.demoMode && <span className="mini-demo-pill">DEMO</span>}
         </div>
 
+        <div className="mini-top-status">
+          <span className={`mini-top-pill ${primaryAdapter?.status === "connected" ? "is-live" : ""}`}>
+            <i />
+            {primaryAdapter ? (
+              <>
+                <b>{primaryAdapter.label}</b>
+                <span className="mini-top-pill-sub">{primaryAdapter.detail}</span>
+              </>
+            ) : (
+              <span>{isZh ? "未连接直播间" : "Not connected"}</span>
+            )}
+          </span>
+          <span className={`mini-top-pill ${musicReady ? "is-live" : ""}`}>
+            <i />
+            <b>{isZh ? "音乐" : "Music"}</b>
+            <span className="mini-top-pill-sub">
+              {track ? `${track.title}${track.artist ? ` · ${track.artist}` : ""}` : musicReady ? (isZh ? "已自动连接" : "Auto-connected") : (isZh ? "自动监听中" : "Listening…")}
+            </span>
+            <button
+              type="button"
+              className="mini-top-redetect"
+              title={isZh ? "重新检测" : "Detect again"}
+              aria-label={isZh ? "重新检测音乐" : "Detect music again"}
+              onClick={() => void post("/api/music/redetect")}
+            >
+              ↻
+            </button>
+          </span>
+        </div>
+
         <div className="mini-top-actions">
           <DashboardHelp
             lang={lang}
@@ -265,9 +295,24 @@ export function DashboardApp() {
             rating={state?.settings.rating}
             idleReturnSec={overlay?.ratingIdleReturnSec ?? 7}
           />
-          <button type="button" className="mini-btn-ghost" onClick={toggleLanguage}>
-            {isZh ? "EN" : "中文"}
-          </button>
+          <div className="mini-lang-seg" role="group" aria-label="Language / 语言">
+            <button
+              type="button"
+              className={isZh ? "is-active" : ""}
+              aria-pressed={isZh}
+              onClick={() => { if (!isZh) void toggleLanguage(); }}
+            >
+              中
+            </button>
+            <button
+              type="button"
+              className={!isZh ? "is-active" : ""}
+              aria-pressed={!isZh}
+              onClick={() => { if (isZh) void toggleLanguage(); }}
+            >
+              EN
+            </button>
+          </div>
           <button type="button" className="mini-btn-primary" onClick={copyObsUrl}>
             {isZh ? "一键复制 OBS 链接" : "Copy OBS URL"}
           </button>
@@ -382,7 +427,11 @@ export function DashboardApp() {
                 disabled={connecting || !liveInput.trim()}
                 onClick={handleConnect}
               >
-                {connecting ? (isZh ? "连接中…" : "Connecting…") : isZh ? "连接" : "Connect"}
+                {connecting
+                  ? (isZh ? "连接中…" : "Connecting…")
+                  : connectError
+                    ? (isZh ? "立即重试" : "Retry now")
+                    : (isZh ? "连接" : "Connect")}
               </button>
             </div>
 
@@ -460,6 +509,9 @@ export function DashboardApp() {
                   </div>
                 )}
               </div>
+              <button type="button" className="mini-btn-ghost" onClick={() => void post("/api/music/redetect")}>
+                {isZh ? "重新检测" : "Detect again"}
+              </button>
               <button type="button" className="mini-btn-ghost mini-bridge-btn" onClick={copyWebBridge}>
                 {isZh ? "复制网页抓歌脚本（QQ / 网易云网页版）" : "Copy Web Player Script"}
               </button>
@@ -502,6 +554,12 @@ export function DashboardApp() {
                   checked={overlay.showTitle}
                   onChange={(v) => void updateOverlay({ showTitle: v })}
                 />
+                <SwitchRow
+                  label={isZh ? "亮场兜底" : "Bright-scene fallback"}
+                  hint={isZh ? "只压暗挂件本身，不改已保存的透明度" : "Darkens only the widget; saved opacity stays unchanged"}
+                  checked={overlay.brightSceneFallback === true}
+                  onChange={(v) => void updateOverlay({ brightSceneFallback: v })}
+                />
               </div>
 
               <div className="mini-seg-block">
@@ -519,7 +577,7 @@ export function DashboardApp() {
                     className={`mini-seg-btn ${indicator === "rocket" ? "is-active" : ""}`}
                     onClick={() => void updateOverlay({ ratingIndicator: "rocket" })}
                   >
-                    🚀 {isZh ? "横向小火箭" : "Horizontal Rocket"}
+                    {isZh ? "横向小火箭" : "Horizontal Rocket"}
                   </button>
                 </div>
               </div>

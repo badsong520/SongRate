@@ -70,6 +70,12 @@ export function MorphingRail({
     : 0;
 
   const railRef = useRef<MorphRailState>(createMorphRailState(initialProgress, idleReturnMs));
+  // Visual playback<->rating mix (--sr-mode), critically damped k=400 / c=40 (~320ms).
+  // Position springs (slow calm glide 36/12 and 28/11) are untouched.
+  const modeMixRef = useRef({ x: 0, v: 0 });
+  // Last rating luminance, kept while gliding back to playback (faded by --sr-mode instead of zeroed).
+  const heldLumRef = useRef(0);
+  const reduceMotionRef = useRef<MediaQueryList | null>(null);
 
   const latestProps = useRef({
     playback,
@@ -135,14 +141,32 @@ export function MorphingRail({
 
       const root = rootRef.current;
       if (root) {
-        const displayScore = nextState.mode === "rating"
-          ? nextState.position * 10
-          : (props.average ?? nextState.position * 10);
-        const lum = nextState.mode === "rating" ? ratingLuminance(displayScore) : 0;
+        if (nextState.mode === "rating") {
+          heldLumRef.current = ratingLuminance(nextState.position * 10);
+        }
+        const lum = heldLumRef.current;
+        if (!reduceMotionRef.current && typeof window.matchMedia === "function") {
+          reduceMotionRef.current = window.matchMedia("(prefers-reduced-motion: reduce)");
+        }
+        const mix = modeMixRef.current;
+        const mixTarget = nextState.mode === "rating" ? 1 : 0;
+        if (reduceMotionRef.current?.matches) {
+          mix.x = mixTarget;
+          mix.v = 0;
+        } else {
+          const w = Math.sqrt(400);
+          const h = Math.min(Math.max(dtSec, 0), 0.064);
+          const d = mix.x - mixTarget;
+          const b = mix.v + w * d;
+          const e = Math.exp(-w * h);
+          mix.x = mixTarget + (d + b * h) * e;
+          mix.v = (mix.v - w * b * h) * e;
+        }
         const boost = nextState.mode === "rating" ? Math.min(Math.abs(nextState.velocity) * 2.8, 3.6) : 0;
         root.style.setProperty("--progress", nextState.position.toFixed(5));
         root.style.setProperty("--lum", lum.toFixed(5));
         root.style.setProperty("--vel-boost", `${boost.toFixed(2)}px`);
+        root.style.setProperty("--sr-mode", Math.min(1, Math.max(0, mix.x)).toFixed(5));
       }
 
       if (timeRef.current) {
@@ -178,6 +202,7 @@ export function MorphingRail({
         ["--progress" as string]: "0",
         ["--lum" as string]: "0",
         ["--vel-boost" as string]: "0px",
+        ["--sr-mode" as string]: "0",
         ["--sr-accent-rgb" as string]: accentRgbTriplet(accent),
       }}
     >

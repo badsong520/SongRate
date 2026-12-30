@@ -55,12 +55,18 @@ export async function post(path: string, body?: unknown): Promise<ApiResult> {
   }
 }
 
-export function connectLive(onState: (state: LiveState) => void): () => void {
+export interface LiveLinkHandlers {
+  /** Called with false when the live socket closes, true when it opens again. */
+  onLink?: (connected: boolean) => void;
+}
+
+export function connectLive(onState: (state: LiveState) => void, handlers?: LiveLinkHandlers): () => void {
   let closed = false;
   let socket: WebSocket | null = null;
   let retry: number | null = null;
   let watchdog: number | null = null;
   let lastMessageAt = Date.now();
+  let attempt = 0;
 
   const clearWatchdog = () => {
     if (watchdog !== null) {
@@ -78,6 +84,8 @@ export function connectLive(onState: (state: LiveState) => void): () => void {
     lastMessageAt = Date.now();
     current.onopen = () => {
       lastMessageAt = Date.now();
+      attempt = 0;
+      handlers?.onLink?.(true);
     };
     current.onmessage = (event) => {
       lastMessageAt = Date.now();
@@ -90,7 +98,14 @@ export function connectLive(onState: (state: LiveState) => void): () => void {
     };
     current.onclose = () => {
       clearWatchdog();
-      if (!closed) retry = window.setTimeout(open, 1200);
+      handlers?.onLink?.(false);
+      if (!closed) {
+        // Backoff 1, 2, 4, 8, 16, 30 s (then stays at 30 s), ±10% jitter.
+        const base = Math.min(30000, 1000 * 2 ** Math.min(attempt, 5));
+        const delay = Math.min(30000, Math.round(base * (0.9 + Math.random() * 0.2)));
+        attempt += 1;
+        retry = window.setTimeout(open, delay);
+      }
     };
     watchdog = window.setInterval(() => {
       if (closed || socket !== current) return;

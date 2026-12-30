@@ -1,16 +1,26 @@
 # SongRate Minimal Edition
 
-![Release v1.0.0-minimal-release](https://img.shields.io/badge/Release-v1.0.0--minimal--release-brightgreen)
+![Release v1.1.0-minimal-release](https://img.shields.io/badge/Release-v1.1.0--minimal--release-brightgreen)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 ![Windows x64](https://img.shields.io/badge/Windows-x64%20portable-informational)
 
 [中文](README.md) · [Changelog](CHANGELOG.md) · [Standard Edition (Full Features)](https://github.com/badsong520/SongRate) · [Download](https://github.com/badsong520/SongRate/releases)
 
-A **lightweight audience song-rating OBS overlay** built for gaming and chatting streams: one compact bottom widget that smoothly morphs between Now Playing and live scores — **no leaderboard, no flashy high-score effects**, completely unobtrusive. Everything runs locally on your PC.
+A small OBS overlay for song ratings on gaming and chat streams. One widget sits at the bottom and switches between now playing and the live score. There is no leaderboard. MIT licensed.
 
 <p align="center">
-  <img src="docs/images/vinyl-classic-obsidian.png" alt="SongRate default vinyl cover: Classic Obsidian" width="180">
+  <img src="docs/preview-minimal-overlay.png" alt="SongRate Minimal overlay, idle" width="960">
 </p>
+<p align="center"><sub>Idle overlay: title and lyrics show "无", time `0:00 / 0:00`.</sub></p>
+
+<p align="center">
+  <img src="docs/preview-minimal-dashboard.png" alt="SongRate Minimal dashboard" width="960">
+</p>
+<p align="center"><sub>Minimal dashboard.</sub></p>
+
+> **Windows, no install**: download `SongRate-Minimal-win-x64.zip`, extract it, and run `Start-SongRate-Minimal.bat`. Node.js is not required. The program is unsigned, so SmartScreen may appear on first launch. If the file came from this repository's Releases, click "More info" and then "Run anyway". Compare `Get-FileHash .\SongRate-Minimal-win-x64.zip -Algorithm SHA256` with `SHA256SUMS.txt`.
+
+For a leaderboard, separate widgets, or more style controls, use the [Standard Edition (`main` branch)](https://github.com/badsong520/SongRate).
 
 ## Quick Start (Windows Portable)
 

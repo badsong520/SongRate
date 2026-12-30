@@ -468,6 +468,13 @@ export async function createSongRateApp(options?: {
     }
   });
 
+  app.post("/api/music/redetect", async (_req, res) => {
+    await applyMusicSource();
+    runtimeLog.log("music.redetect", { source: settingsStore.get().musicSource });
+    broadcast();
+    res.json({ ok: true, musicStatus: music.getStatus() });
+  });
+
   app.post("/api/live/disconnect", async (req, res) => {
     const platform = String(req.body?.platform || "").trim();
     if (platform) {

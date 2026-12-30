@@ -12,6 +12,8 @@ import { Marquee } from "./Marquee";
 import { MorphingRail } from "./MorphingRail";
 import { useModuleDrag } from "./useModuleDrag";
 import { VoteBubble } from "./VoteBubble";
+import { ConnectionHint } from "./ConnectionHint";
+import { useBatchedRating } from "./useBatchedRating";
 
 const CHIP_GAP_MS = 900;
 const MAX_ONSCREEN_BUBBLES = 8;
@@ -101,9 +103,11 @@ export function OverlayApp() {
   const [state, setState] = useState<LiveState | null>(null);
   const [railMode, setRailMode] = useState<RailMode>("playback");
 
+  const [linkDown, setLinkDown] = useState(false);
+
   useEffect(() => {
     void fetchState().then(setState).catch(() => undefined);
-    return connectLive(setState);
+    return connectLive(setState, { onLink: (connected) => setLinkDown(!connected) });
   }, []);
 
   const settings = state?.settings.overlay;
@@ -186,6 +190,11 @@ export function OverlayApp() {
   const activeRatingData = liveRating ?? liveFinal;
   const ratingActive = Boolean(activeRatingData && activeRatingData.voterCount > 0 && activeRatingData.average !== null);
   const sessionId = activeRatingData?.sessionId ?? track?.id ?? null;
+  const batchedRating = useBatchedRating(
+    sessionId ?? "none",
+    activeRatingData?.average ?? null,
+    activeRatingData?.voterCount ?? 0,
+  );
   const latestVoteAt = useMemo(() => {
     if (liveRating && liveRating.votes.length > 0) {
       let maxTs = 0;
@@ -310,6 +319,7 @@ export function OverlayApp() {
   return (
     <div
       className={`overlay-root pos-${position} style-${style} ${previewBg ? "preview-bg" : ""} ${darkBg ? "dark-bg" : ""} ${gridBg ? "grid-bg" : ""} ${blackBg ? "black-bg" : ""} ${previewMode ? "preview-mode" : ""}`}
+      data-scene={params.get("scene") === "bright" || settings?.brightSceneFallback === true ? "bright" : undefined}
       style={{
         ["--accent" as string]: accent,
         ["--overlay-scale" as string]: String(surfaceScale),
@@ -389,8 +399,8 @@ export function OverlayApp() {
                 idle={idle}
                 ratingActive={idle ? false : ratingActive}
                 sessionId={sessionId}
-                average={idle ? null : activeRatingData?.average ?? null}
-                voteCount={idle ? 0 : activeRatingData?.voterCount ?? 0}
+                average={idle || batchedRating.votes <= 0 ? null : batchedRating.average}
+                voteCount={idle ? 0 : batchedRating.votes}
                 latestVoteAt={latestVoteAt}
                 votesLabel={language === "zh" ? "票" : "votes"}
                 accent={appearance.accent}
@@ -401,6 +411,7 @@ export function OverlayApp() {
           </div>
         )}
       </div>
+      <ConnectionHint down={linkDown} language={language} />
     </div>
   );
 }

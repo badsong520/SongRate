@@ -1,0 +1,11 @@
+
+/* Edge states v7: dashboard reconnect / redetect actions and bright-scene toggle. */
+.edge-reconnect-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.edge-reconnect-row button[disabled] { opacity: 0.55; cursor: default; }
+.edge-bright-toggle { margin-top: 10px; }

@@ -1,16 +1,26 @@
 # SongRate 极简版（Minimal Edition）
 
-![Release v1.0.0-minimal-release](https://img.shields.io/badge/Release-v1.0.0--minimal--release-brightgreen)
+![Release v1.1.0-minimal-release](https://img.shields.io/badge/Release-v1.1.0--minimal--release-brightgreen)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 ![Windows x64](https://img.shields.io/badge/Windows-x64%20portable-informational)
 
 [English](README.en.md) · [更新日志](CHANGELOG.md) · [标准版（完整功能）](https://github.com/badsong520/SongRate) · [下载](https://github.com/badsong520/SongRate/releases)
 
-给游戏和闲聊直播准备的**轻量观众打分 OBS 挂件**：贴在画面底部，只在「正在播放」和「实时评分」之间平滑互变，**无排行榜、无复杂高分特效**，安静不抢戏。所有数据只在你的电脑本地处理。
+给游戏和闲聊直播用的轻量 OBS 评歌挂件。画面底部只有一个小挂件，在正在播放和实时评分之间切换。没有排行榜。MIT 开源。
 
 <p align="center">
-  <img src="docs/images/vinyl-classic-obsidian.png" alt="SongRate 默认黑胶封面：经典黑曜" width="180">
+  <img src="docs/preview-minimal-overlay.png" alt="SongRate 极简版挂件空闲状态" width="960">
 </p>
+<p align="center"><sub>挂件空闲状态：歌名和歌词为「无」，进度 `0:00 / 0:00`。</sub></p>
+
+<p align="center">
+  <img src="docs/preview-minimal-dashboard.png" alt="SongRate 极简版控制台" width="960">
+</p>
+<p align="center"><sub>极简版控制台。</sub></p>
+
+> **Windows 免安装**：下载 `SongRate-Minimal-win-x64.zip`，解压后运行 `Start-SongRate-Minimal.bat`。不用安装 Node.js。程序没有代码签名，第一次运行可能弹出 SmartScreen。确认来自本仓库 Releases 后，点「更多信息」→「仍要运行」。可用 `Get-FileHash .\SongRate-Minimal-win-x64.zip -Algorithm SHA256` 对照附件 `SHA256SUMS.txt`。
+
+需要排行榜、多卡片排版或更多样式时，用 [标准版（`main` 分支）](https://github.com/badsong520/SongRate)。
 
 ## 快速开始（Windows 免安装）
 

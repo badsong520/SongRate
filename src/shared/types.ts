@@ -138,6 +138,8 @@ export interface OverlaySettings {
   showLyrics: boolean;
   marquee: boolean;
   marqueeSpeed: number;
+  /** Temporary bright-scene fallback. Does not change the saved card opacity. */
+  brightSceneFallback?: boolean;
   modulePositions: OverlayModulePositions;
   appearance: OverlayAppearance;
 }

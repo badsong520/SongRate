@@ -152,6 +152,7 @@ export function LivePreviewStage({
     <div className="mini-card mini-preview-card">
       <div className="mini-card-head">
         <span className="mini-card-title">{isZh ? "实时叠加层预览" : "Live Overlay Preview"}</span>
+        <span className="stage-note mini-stage-note">{isZh ? "演示预览 · 不推入 OBS" : "Preview only · not sent to OBS"}</span>
         <button type="button" className="mini-link-btn mini-preview-popout" onClick={openBlackPreview}>
           {isZh ? "弹出黑底预览" : "Open Black Preview"}
           <span aria-hidden="true"> ↗</span>

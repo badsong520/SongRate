@@ -11,13 +11,28 @@ export type ModuleBox = {
 
 export type ModuleLayout = Record<OverlayModuleId, ModuleBox>;
 
-const STACK_BOTTOM = 16;
-const STACK_TOP = 16;
+/**
+ * Default edge inset (px) for the untouched default layout on a full-size canvas.
+ * Was 16px, which sat almost flush against the frame edge (safe-zone audit v1).
+ * 32px keeps the default restrained while no longer hugging the edge.
+ */
+export const OVERLAY_EDGE_MARGIN = 32;
+/** Below this canvas size the old compact 16px inset is kept so small OBS sources lose no room. */
+export const COMPACT_EDGE_MARGIN = 16;
+const COMPACT_VIEWPORT_WIDTH = 960;
+const COMPACT_VIEWPORT_HEIGHT = 540;
+
+export function overlayEdgeMargin(viewportWidth: number, viewportHeight: number): number {
+  return viewportWidth < COMPACT_VIEWPORT_WIDTH || viewportHeight < COMPACT_VIEWPORT_HEIGHT
+    ? COMPACT_EDGE_MARGIN
+    : OVERLAY_EDGE_MARGIN;
+}
+
 const STACK_GAP = 12;
 
-export function overlayStackWidth(coverVisible: boolean, viewportWidth: number): number {
+export function overlayStackWidth(coverVisible: boolean, viewportWidth: number, edgeMargin = COMPACT_EDGE_MARGIN): number {
   const preferred = coverVisible ? 404 : 348;
-  return Math.min(preferred, Math.max(160, viewportWidth - 16));
+  return Math.min(preferred, Math.max(160, viewportWidth - edgeMargin * 2));
 }
 
 export function defaultModuleLayout(options: {
@@ -28,7 +43,8 @@ export function defaultModuleLayout(options: {
   scale?: number;
   scales?: Partial<Record<OverlayModuleId, number>>;
 }): ModuleLayout {
-  const width = overlayStackWidth(options.coverVisible, options.viewportWidth);
+  const edge = overlayEdgeMargin(options.viewportWidth, options.viewportHeight);
+  const width = overlayStackWidth(options.coverVisible, options.viewportWidth, edge);
   const scale = options.scale ?? 1;
   const scaleOf = (id: OverlayModuleId) => scale * (options.scales?.[id] ?? 1);
   const nowHeight = options.coverVisible ? 112 : 88;
@@ -39,17 +55,17 @@ export function defaultModuleLayout(options: {
     ratingHeight * scaleOf("rating") +
     boardHeight * scaleOf("leaderboard") +
     STACK_GAP * 2;
-  let stackX = 16;
-  let stackY = options.viewportHeight - STACK_BOTTOM - height;
+  let stackX = edge;
+  let stackY = options.viewportHeight - edge - height;
   if (options.position === "bottom-right" || options.position === "top-right") {
-    stackX = options.viewportWidth - width - 16;
+    stackX = options.viewportWidth - width - edge;
   } else if (options.position === "center") {
     stackX = (options.viewportWidth - width) / 2;
   } else {
-    stackX = 16;
+    stackX = edge;
   }
   if (options.position === "top-left" || options.position === "top-right") {
-    stackY = STACK_TOP;
+    stackY = edge;
   } else if (options.position === "center") {
     stackY = (options.viewportHeight - height) / 2;
   }
