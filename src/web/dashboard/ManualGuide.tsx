@@ -87,6 +87,12 @@ export function ManualGuide({
 }: Props) {
   const L = (zh: string, en: string) => (language === "en" ? en : zh);
   const [step, setStep] = useState(0);
+  const [activeSection, setActiveSection] = useState("sr-help-start");
+  const jumpTimer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (jumpTimer.current !== null) window.clearTimeout(jumpTimer.current);
+  }, []);
   const [status, setStatus] = useState<{ kind: string; text: string } | null>(null);
   const [exporting, setExporting] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -201,10 +207,39 @@ export function ManualGuide({
       </span>
     ) : null;
 
+  const releaseJump = () => {
+    if (jumpTimer.current !== null) window.clearTimeout(jumpTimer.current);
+    jumpTimer.current = window.setTimeout(() => {
+      jumpTimer.current = null;
+    }, 180);
+  };
+
+  const syncActiveSection = () => {
+    if (jumpTimer.current !== null) {
+      releaseJump();
+      return;
+    }
+    const body = bodyRef.current;
+    if (!body) return;
+    const elements = Array.from(body.querySelectorAll<HTMLElement>(":scope > section[id]"));
+    if (!elements.length) return;
+    let current = elements[0]!.id;
+    const bodyTop = body.getBoundingClientRect().top;
+    for (const element of elements) {
+      if (element.getBoundingClientRect().top - bodyTop <= 24) current = element.id;
+    }
+    if (body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 2) {
+      current = elements[elements.length - 1]!.id;
+    }
+    setActiveSection(current);
+  };
+
   const jump = (id: string) => {
     const body = bodyRef.current;
     const target = document.getElementById(id);
     if (!body || !target) return;
+    setActiveSection(id);
+    releaseJump();
     const top = target.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     body.scrollTo({ top: Math.max(0, top - 8), behavior: reduce ? "auto" : "smooth" });
@@ -368,12 +403,18 @@ export function ManualGuide({
           </header>
           <nav className="sr-manual-nav" aria-label={L("说明目录", "Manual contents")}>
             {sections.map(([id, label]) => (
-              <button type="button" key={id} onClick={() => jump(id)}>
+              <button
+                type="button"
+                key={id}
+                className={activeSection === id ? "on" : ""}
+                aria-current={activeSection === id ? "location" : undefined}
+                onClick={() => jump(id)}
+              >
                 {label}
               </button>
             ))}
           </nav>
-          <div className="sr-manual-body" ref={bodyRef} tabIndex={0}>
+          <div className="sr-manual-body" ref={bodyRef} tabIndex={0} onScroll={syncActiveSection}>
             <section id="sr-help-start">
               <h3>{L("3 步快速上手", "Quick start in 3 steps")}</h3>
               <ol className="sr-manual-steps">

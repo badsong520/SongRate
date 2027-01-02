@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@radix-ui/themes";
 import { buildWebBridgeUserscript } from "../../shared/webBridgeScript";
 import type { AppSettings } from "../../shared/types";
 import type { Copy } from "../shared/i18n";
@@ -260,14 +261,17 @@ export function UpdateBadge({ language }: { language: AppSettings["language"] })
     );
   }
   return (
-    <button
+    <Button
       type="button"
-      className="sr-update-pill"
+      variant="ghost"
+      color="gray"
+      size="2"
+      className="quiet"
       disabled={checking}
       onClick={() => void check(true)}
       title={info ? "v" + info.currentVersion : undefined}
     >
       {note || (checking ? (en ? "Checking…" : "检查中…") : en ? "Check for updates" : "检查更新")}
-    </button>
+    </Button>
   );
 }

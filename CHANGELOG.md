@@ -5,6 +5,16 @@
 
 This file records notable changes to SongRate Standard Edition (`main`), following Keep a Changelog.
 
+## [v1.2.0] — 2027-01-02
+
+### Added & Changed / 新增与改进
+
+- **控制台界面全面升级（v8.1）**：重构本地控制台视觉体系，采用四层暗色纵深面板、双层倒角边与严格同心圆角，引入真实 `@radix-ui/themes` 与 `lucide-react` 组件；内置离线 `Inter`、`Noto Sans SC`、`JetBrains Mono` 可变字体（400/500/600 真实字重，无需联网或回退系统默认字体）；顶栏状态精简为单颗就绪胶囊，同步统一更多设置抽屉、使用说明与连接直播间弹窗、暗玻璃 Toast 提示，并补齐分段控件与主按钮的阻尼微动效以及 `1280×720` 与窄屏自适应布局。
+- **预览体验与细节打磨**：优化空闲「正在播放」预览卡片最小宽度与内边距以完整展示时间与标题，更新月夜剪影预览背景图，统一顶栏中文状态提示与预览底栏操作按钮间距及禁用态可读性。
+
+- **Dashboard UI overhaul (v8.1)**: rebuilt the local dashboard with four-layer dark depth, double-bevel edges, strict concentric radii, real `@radix-ui/themes` and `lucide-react` components, and bundled offline variable fonts (`Inter`, `Noto Sans SC`, `JetBrains Mono`); streamlined the top status bar into a compact readiness pill, unified the More Settings drawer, Help & Connect modals, and dark-glass Toasts, and added damped micro-interactions plus responsive layout for `1280×720` and narrow viewports.
+- **Preview polish**: expanded the idle Now Playing preview card spacing to prevent text clipping, refreshed the moonlit preview backdrop, and refined Chinese status labels, preview footer spacing, and disabled-button contrast.
+
 ## [v1.1.3] — 2027-01-02
 
 ### Fixed / 修复

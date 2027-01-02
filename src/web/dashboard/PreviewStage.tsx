@@ -17,17 +17,17 @@ export function PreviewStage({
   title: string;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.45);
+  const [scale, setScale] = useState(0.9);
   const [offsetX, setOffsetX] = useState(0);
 
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    // Fit the fixed 1150x647 preview document inside the stage on both axes (v3 caps the monitor height).
     const update = () => {
+      if (!stage.clientWidth) return;
       const next = stage.clientWidth / PREVIEW_WIDTH;
       setScale(next);
-      setOffsetX(Math.max(0, (stage.clientWidth - PREVIEW_WIDTH * next) / 2));
+      setOffsetX(0);
     };
     update();
     const observer = new ResizeObserver(update);

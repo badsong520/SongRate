@@ -85,9 +85,9 @@ function DiscMorph({
     const copyWidth = Math.ceil(copy.getBoundingClientRect().width);
     const copyHeight = Math.ceil(copy.getBoundingClientRect().height);
     copy.style.width = previous;
-    const limit = stage.parentElement?.clientWidth || copyWidth + DISC + 28;
-    const width = Math.max(DISC, Math.min(limit, copyWidth + DISC + 28));
-    const height = Math.max(DISC, copyHeight + 16);
+    const limit = stage.parentElement?.clientWidth || Math.max(copyWidth + DISC + 48, 248);
+    const width = Math.max(DISC, Math.min(limit, Math.max(copyWidth + DISC + 48, 248)));
+    const height = Math.max(DISC, copyHeight + 34);
     return { width, height };
   };
 

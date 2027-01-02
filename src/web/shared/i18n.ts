@@ -507,6 +507,7 @@ export function localizeStatus(detail: string | undefined, language: Language): 
     if (detail.startsWith("Auto: demo preview")) return detail;
     return detail;
   }
+  if (detail === "Waiting for music player") return "自动侦听中";
   if (detail.startsWith("Polling ")) return `正在轮询 ${detail.slice("Polling ".length)}`;
   if (detail.startsWith("Cannot reach ")) return `无法连接 ${detail.slice("Cannot reach ".length)}`;
   if (detail.startsWith("WS ")) return `已连接 ${detail}`;

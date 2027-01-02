@@ -29,6 +29,8 @@ describe("bilingual copy", () => {
   it("localizes idle status and rejected score reasons", () => {
     expect(localizeStatus("Idle", "zh")).toBe("空闲");
     expect(localizeStatus("Idle", "en")).toBe("Idle");
+    expect(localizeStatus("Waiting for music player", "zh")).toBe("自动侦听中");
+    expect(localizeStatus("Waiting for music player", "en")).toBe("Waiting for music player");
     expect(localizeReason("no-active-rating", t("zh"))).toBe("当前没有评分窗口");
     expect(localizeReason("no-active-rating", t("en"))).toBe("No rating window");
   });
