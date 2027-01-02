@@ -149,7 +149,7 @@ describe("edge states v7", () => {
     const overlay = read("src/web/overlay/OverlayApp.tsx");
     expect(overlay).toContain("brightSceneFallback");
     expect(overlay).toContain("ConnectionHint");
-    const dash = read("src/web/dashboard/DashboardApp.tsx");
+    const dash = read("src/web/dashboard/DashboardApp.tsx") + "\n" + read("src/web/dashboard/SettingsDrawer.tsx");
     expect(dash).toContain("/api/music/redetect");
     expect(dash).toContain("brightSceneFallback");
     expect(dash).toContain("scaleAll");

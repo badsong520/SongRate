@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { normalizeAppearance } from "../shared/appearance.js";
 import { isDistributionMode, resolveDistributionMode } from "../shared/distribution.js";
@@ -6,6 +6,7 @@ import { normalizeModulePositions } from "../shared/modulePositions.js";
 import { normalizeOverlayStyle } from "../shared/overlayUrl.js";
 import { normalizeRatingIndicator, normalizeRatingLayout, normalizeRatingStyle } from "../shared/ratingStyle.js";
 import { DEFAULT_SETTINGS, type AppSettings } from "../shared/types.js";
+import { backupCorruptFile, readJsonFileWithBackup } from "./corruptBackup.js";
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -110,6 +111,12 @@ export function mergeSettings(base: AppSettings, patch: unknown): AppSettings {
     previousAppearance,
   );
   if (next.rating.scoreStep !== 0.5) next.rating.scoreStep = 1;
+  const ratingPatch = isObject(patch.rating) ? patch.rating : null;
+  normalizeScoreRange(base.rating, next.rating, ratingPatch);
+  next.rating.dedupeMode = normalizeDedupeMode(
+    next.rating.dedupeMode,
+    normalizeDedupeMode(base.rating.dedupeMode),
+  );
   next.rating.ratingTimingMode = normalizeRatingTimingMode(
     next.rating.ratingTimingMode,
     normalizeRatingTimingMode(base.rating.ratingTimingMode),
@@ -141,6 +148,70 @@ export function normalizeScoreTriggerMode(
 ): "any-number" | "prefix" {
   if (value === "any-number" || value === "prefix") return value;
   return fallback === "prefix" ? "prefix" : "any-number";
+}
+
+
+const MIN_SCORE_FLOOR = 0;
+const MIN_SCORE_CEIL = 99;
+const MAX_SCORE_FLOOR = 1;
+const MAX_SCORE_CEIL = 100;
+
+/** Finite numbers only; strings, booleans, null, NaN and Infinity are rejected. */
+function normalizeScoreBound(value: unknown, floor: number, ceil: number): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.min(ceil, Math.max(floor, Math.round(value)));
+}
+
+function validScoreRange(minScore: unknown, maxScore: unknown): { minScore: number; maxScore: number } | null {
+  const min = normalizeScoreBound(minScore, MIN_SCORE_FLOOR, MIN_SCORE_CEIL);
+  const max = normalizeScoreBound(maxScore, MAX_SCORE_FLOOR, MAX_SCORE_CEIL);
+  if (min === null || max === null || !(min < max)) return null;
+  return { minScore: min, maxScore: max };
+}
+
+/**
+ * Keep minScore in 0..99 and maxScore in 1..100, integers, with minScore < maxScore.
+ * Invalid incoming values keep the previous valid range; if that range is also invalid,
+ * fall back to the safe default 1..10. An inverted pair (min >= max) reverts both bounds.
+ */
+function normalizeScoreRange(
+  base: AppSettings["rating"],
+  next: AppSettings["rating"],
+  ratingPatch: Record<string, unknown> | null,
+): void {
+  const previous =
+    validScoreRange(base.minScore, base.maxScore) ??
+    validScoreRange(DEFAULT_SETTINGS.rating.minScore, DEFAULT_SETTINGS.rating.maxScore) ??
+    { minScore: 1, maxScore: 10 };
+
+  let minScore = previous.minScore;
+  let maxScore = previous.maxScore;
+  if (ratingPatch && "minScore" in ratingPatch) {
+    const parsed = normalizeScoreBound(ratingPatch.minScore, MIN_SCORE_FLOOR, MIN_SCORE_CEIL);
+    if (parsed !== null) minScore = parsed;
+  } else {
+    const parsed = normalizeScoreBound(next.minScore, MIN_SCORE_FLOOR, MIN_SCORE_CEIL);
+    if (parsed !== null) minScore = parsed;
+  }
+  if (ratingPatch && "maxScore" in ratingPatch) {
+    const parsed = normalizeScoreBound(ratingPatch.maxScore, MAX_SCORE_FLOOR, MAX_SCORE_CEIL);
+    if (parsed !== null) maxScore = parsed;
+  } else {
+    const parsed = normalizeScoreBound(next.maxScore, MAX_SCORE_FLOOR, MAX_SCORE_CEIL);
+    if (parsed !== null) maxScore = parsed;
+  }
+  if (!(minScore < maxScore)) {
+    minScore = previous.minScore;
+    maxScore = previous.maxScore;
+  }
+  next.minScore = minScore;
+  next.maxScore = maxScore;
+}
+
+/** Strictly accepts "latest" | "first"; anything else keeps the fallback (default "latest"). */
+export function normalizeDedupeMode(value: unknown, fallback: "latest" | "first" = "latest"): "latest" | "first" {
+  if (value === "latest" || value === "first") return value;
+  return fallback === "first" ? "first" : "latest";
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -218,12 +289,13 @@ export class SettingsStore {
   }
 
   private load(): AppSettings {
-    try {
-      const raw = JSON.parse(readFileSync(this.filePath, "utf8")) as unknown;
-      return mergeSettings(DEFAULT_SETTINGS, raw);
-    } catch {
+    const loaded = readJsonFileWithBackup(this.filePath);
+    if (loaded.status !== "ok") return structuredClone(DEFAULT_SETTINGS);
+    if (!isObject(loaded.value)) {
+      backupCorruptFile(this.filePath, new Error("settings JSON root is not an object"));
       return structuredClone(DEFAULT_SETTINGS);
     }
+    return mergeSettings(DEFAULT_SETTINGS, loaded.value);
   }
 
   private scheduleSave(): void {

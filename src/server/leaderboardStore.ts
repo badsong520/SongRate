@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { backupCorruptFile, readJsonFileWithBackup } from "./corruptBackup.js";
 import { dirname } from "node:path";
 import type { LeaderboardEntry, TrackInfo } from "../shared/types.js";
 
@@ -51,11 +52,17 @@ export class LeaderboardStore {
   constructor(readonly filePath: string) {}
 
   load(): LeaderboardEntry[] {
-    try {
-      return sanitizeLeaderboard(JSON.parse(readFileSync(this.filePath, "utf8")));
-    } catch {
+    const loaded = readJsonFileWithBackup(this.filePath);
+    if (loaded.status !== "ok") return [];
+    const raw = loaded.value;
+    const shaped =
+      Array.isArray(raw) ||
+      (Boolean(raw) && typeof raw === "object" && Array.isArray((raw as { entries?: unknown }).entries));
+    if (!shaped) {
+      backupCorruptFile(this.filePath, new Error("leaderboard JSON is not an entries list"));
       return [];
     }
+    return sanitizeLeaderboard(raw);
   }
 
   save(entries: LeaderboardEntry[]): void {

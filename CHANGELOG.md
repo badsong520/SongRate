@@ -5,6 +5,50 @@
 
 This file records notable changes to SongRate Standard Edition (`main`), following Keep a Changelog.
 
+## [Unreleased]
+
+### Fixed / 修复
+
+- **分数范围与去重模式校验**：`mergeSettings` 现在只接受有限数字的 `minScore` / `maxScore`，取整后分别限制在 `0`–`99` 与 `1`–`100`，并保证 `minScore < maxScore`；非法值（如 `"x"`、`100000`、`minScore >= maxScore`）回退到原有有效范围或默认 `1`–`10`。`dedupeMode` 仅接受 `latest` / `first`。`PUT /api/settings`、`PUT /api/config` 与 `POST /api/settings/import` 均经过同一校验。
+- **损坏配置与榜单先备份**：`settings.json` 或 `leaderboard.json` 存在但无法解析时，先复制为 `.bak`（若已有 `.bak` 则写入带时间戳的 `.corrupt-<timestamp>.bak`），再回退默认值，避免下次保存静默覆盖 `SESSDATA`、房间号或历史榜单；同时写入 `console.warn` 与运行时日志，日志不包含文件原文。
+
+### Changed / 变更
+
+- CI 在 `ubuntu-latest` 与 `windows-latest` 上运行，并增加 `npm run typecheck`。
+- 升级开发依赖（vitest、vite、electron、electron-builder 等）。
+- 按模块拆分控制台 `DashboardApp.tsx`，界面与交互保持不变。
+
+## [v1.1.1] — 2027-01-02
+
+### Security / 安全修复
+
+- **本地接口跨站与 DNS 重绑定防护**：新增 `originGuard` 中间件与 WebSocket `upgrade` 来源校验，拦截陌生网页、`Origin: null` 及陌生 `Host` 对本地 HTTP API 与 WebSocket 的访问（返回 `403` 或直接断开），防止浏览其他网页时被读取 `/api/config` 中的 B 站 `SESSDATA` / TikTok API Key 或被篡改设置、清空榜单。
+- 本机控制台、OBS 浏览器源、`chrome-extension://` 伴侣扩展、`/api/music/ingest` 网页抓歌脚本及抖音桥接保持正常放行。
+
+### Changed / 变更
+
+- 更新 `AI_SETUP.md` 与 `llms.txt` 至 `v1.1.1`，明确要求 AI 助手只读取已脱敏的 `GET /api/state`，不要读取含密钥的 `/api/config` 或 `/api/settings`。
+
+## [v1.1.0] — 2026-12-30
+
+### Changed / 变更
+
+- **默认打分时机改为「边播边打分」（`during-song`）**：开箱即可在播放歌曲期间实时收分，仍可在控制台切回「播完打分」（`after-song`）。
+- **控制台 UI v3 重设计**：采用中性暗灰层级与高对比主按钮，清理冗余渐变与装饰，精简右侧分段控件为单行并统一开关控件；在右侧主面板底部与「更多设置」抽屉同步提供「亮场兜底」开关。
+- **全离线字体与 CSS 统一**：统一两版字体与样式方案，内置 Geist、霞鹜文楷、Nunito、Shippori Mincho、JetBrains Mono 离线字体。
+
+### Added / 新增
+
+- **本场榜单 v1**：升级标准版场内实时排行榜卡片样式与排版。
+- **六大边界状态兜底**：0 票不显示 `0.0`、超长歌名仅在溢出时触发慢速跑马灯、高频弹幕 250ms 批处理防抖、断连柔和暖黄提示与控制台「立即重试 / 重新检测」、以及「亮场兜底」开关。
+
+### Fixed / 修复
+
+- **重复播放同曲自动合并计分**：同一首歌再次播放时自动合并累计票数并重新计算均分，不再出现重复榜单行。
+- **0 票轮次防误开空白新轮次**：无投票轮次因短暂中断或退出消失后保留 45 秒，在相近进度恢复时续接原轮次。
+- 修复标准版榜单已结算条目因 `voterCount` 字段漏读导致分数显示为 `—` 的问题。
+- 修复 1080p 安全区体检发现的 3 处问题：排行榜预留高度自适应防切底、清理未打包回退字体引用、完整画布默认安全边距调整为 `32px`，并清除空闲态左侧孤立竖条把手。
+
 ## [v1.0.0] — 2026-12-30
 
 ### Changed / 变更
