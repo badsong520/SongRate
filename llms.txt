@@ -1,6 +1,6 @@
 # SongRate
 
-> v1.1.0 — **Standard Edition / 标准版** (branch `main`). A separate **Minimal Edition / 极简版** lives on branch `minimal` (single MorphingRail widget, no leaderboard).
+> v1.1.1 — **Standard Edition / 标准版** (branch `main`). A separate **Minimal Edition / 极简版** lives on branch `minimal` (single MorphingRail widget, no leaderboard).
 >
 > Local live song-rating overlay for streamers. Dashboard and API: http://127.0.0.1:8787
 
@@ -16,8 +16,8 @@ SongRate watches the current track, lets viewers rate during the song or after i
 ## Local endpoints
 
 - GET `/api/health`
-- GET/PUT `/api/config` and `/api/settings`
-- GET `/api/state` (secrets redacted)
+- GET/PUT `/api/config` and `/api/settings` — GET returns the full config, including the Bilibili SESSDATA and TikTok API Key. AI assistants must not read these endpoints and must not be given their contents.
+- GET `/api/state` (secrets redacted: a stored Bilibili SESSDATA or TikTok API Key is shown only as `********`). AI assistants should read only this endpoint for configuration and live state.
 - POST `/api/chat/connect`, `/api/chat/disconnect`, `/api/chat/ingest`
 - POST `/api/rating/trigger` (400 if no track; 409 if the same song is already being rated)
 - POST `/api/rating/finish` (alias `/api/rating/settle`) settles early and ranks the song; POST `/api/rating/skip` discards the round
@@ -39,7 +39,7 @@ Appearance: presets `glacier` / `deepspace` / `sakura`, per-module scales, card/
 Module positions: `xPct` / `yPct` in `[0, 100]`  
 Default timings: rating 60s, settlement 30s, min play 15s
 
-## Features (v1.1.0)
+## Features (v1.1.1)
 
 Demo 3 adds: GET `/api/version/check`, GET `/api/settings/export` and POST `/api/settings/import` (secrets stripped), GET `/api/session/export.csv` (UTF-8 BOM), clean adapter teardown on room/platform switch, small OBS canvas auto-fit, unified vinyl fallback cover.
 

@@ -73,7 +73,7 @@ writeFileSync(
 writeFileSync(
   join(outDir, "README.txt"),
   [
-    "SongRate 标准版 v1.1.0 — Windows x64 免安装包 / Standard Edition portable",
+    "SongRate 标准版 v1.1.1 — Windows x64 免安装包 / Standard Edition portable",
     "",
     "1. 双击 Start-SongRate.bat 或 SongRate.exe",
     "2. 打开控制台 http://127.0.0.1:8787/dashboard ，连接直播间和音乐",

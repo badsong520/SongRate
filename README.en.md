@@ -1,6 +1,6 @@
 # SongRate Standard Edition
 
-![Release v1.1.0](https://img.shields.io/badge/Release-v1.1.0-brightgreen)
+![Release v1.1.1](https://img.shields.io/badge/Release-v1.1.1-brightgreen)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 ![Windows x64](https://img.shields.io/badge/Windows-x64%20portable-informational)
 

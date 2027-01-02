@@ -63,7 +63,7 @@ describe("version check", () => {
   });
 
   it("reads the local package version", () => {
-    expect(readLocalVersion()).toBe("1.1.0");
+    expect(readLocalVersion()).toBe("1.1.1");
   });
 });
 
@@ -142,7 +142,7 @@ describe("settings backup and session CSV", () => {
       expect([bytes[0], bytes[1], bytes[2]]).toEqual([0xef, 0xbb, 0xbf]);
 
       const health = (await (await fetch(base + "/api/health")).json()) as { version: string };
-      expect(health.version).toBe("1.1.0");
+      expect(health.version).toBe("1.1.1");
       const version = (await (await fetch(base + "/api/version/check")).json()) as Record<string, unknown>;
       expect(Object.keys(version).sort()).toEqual(["checkedAt", "currentVersion", "hasUpdate", "latestVersion", "offline", "releaseUrl"]);
     });

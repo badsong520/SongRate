@@ -1,6 +1,6 @@
 # SongRate AI setup
 
-> 当前为 **Demo 3 测试版（`v0.3.0-demo`）**，用于测试和收集社区反馈。This is a **Demo preview / Pre-release (`v0.3.0-demo`)** for testing and community feedback. Bilibili reception and the new features still need further verification on Windows.
+> 当前版本为 **SongRate 标准版 `v1.1.1`**。This is **SongRate Standard Edition `v1.1.1`**.
 This file is for an AI assistant that is configuring SongRate on the user's machine. Follow it exactly. Never print, log, or repeat secrets such as `SESSDATA` or an Euler / TikTok API key. If a secret is already stored, refer to it only as set or unset.
 
 SongRate listens on `127.0.0.1:8787` after `npm start` or the Windows portable app.
@@ -10,9 +10,9 @@ SongRate listens on `127.0.0.1:8787` after `npm start` or the Windows portable a
 | Method | URL | Purpose |
 | --- | --- | --- |
 | GET | `http://127.0.0.1:8787/api/health` | Confirm the local server is running |
-| GET | `http://127.0.0.1:8787/api/config` | Read the full JSON config, including secrets. Alias of `/api/settings` |
+| GET | `http://127.0.0.1:8787/api/config` | Full JSON config, including the Bilibili SESSDATA and TikTok API Key. Do not read this endpoint, and do not give its response to an AI. Alias of `/api/settings` |
 | PUT | `http://127.0.0.1:8787/api/config` | Merge a partial JSON config. Alias of `/api/settings` |
-| GET | `http://127.0.0.1:8787/api/settings` | Same as `/api/config` |
+| GET | `http://127.0.0.1:8787/api/settings` | Same as `/api/config`: includes the Bilibili SESSDATA and TikTok API Key. Do not read it for an AI assistant |
 | PUT | `http://127.0.0.1:8787/api/settings` | Same as `/api/config` |
 | GET | `http://127.0.0.1:8787/api/state` | Live playback, rating, adapters, and a redacted config (`********` for secrets) |
 | POST | `http://127.0.0.1:8787/api/chat/connect` | Connect one platform. Body: `{ "platform": "bilibili" \| "douyin" \| "twitch" \| "tiktok", "connections": { ... } }` |
@@ -100,7 +100,7 @@ Douyin bridge, if installed: `http://127.0.0.1:1088` and default WS `ws://127.0.
 - Dragged modules are stored as viewport percentages `xPct` / `yPct` in `[0, 100]`
 - Default live timings stay `60 / 30 / 15`
 
-`GET /api/state` redacts `bilibiliSessdata` and `tiktokApiKey`. Use `GET /api/config` only on localhost when you must know whether a secret is already set. Never echo the value.
+`GET /api/state` redacts `bilibiliSessdata` and `tiktokApiKey` (`********` when set, empty when unset). AI assistants must read only `GET /api/state`. Do not call `GET /api/config` or `GET /api/settings`: those responses contain the Bilibili SESSDATA and TikTok API Key, and must not be given to an AI. Never echo a secret.
 
 ## Setup sequence
 
@@ -121,7 +121,7 @@ If a rating round ends with 0 votes, SongRate quietly hides the card and does no
 
 Anonymous Bilibili rooms report `uid = 0`. SongRate keys those viewers by sender hash or masked nickname. `SESSDATA` enables strict per-UID dedupe.
 
-## v0.3.0-demo configuration and features
+## Configuration and features
 
 Demo 3 adds: GET `/api/version/check`, GET `/api/settings/export` and POST `/api/settings/import` (secrets stripped), GET `/api/session/export.csv` (UTF-8 BOM), clean adapter teardown on room/platform switch, small OBS canvas auto-fit, unified vinyl fallback cover.
 
