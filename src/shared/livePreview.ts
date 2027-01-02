@@ -70,6 +70,10 @@ export function buildBlackPreviewUrl(origin: string): string {
   return origin.replace(/\/+$/, "") + "/overlay?bg=black";
 }
 
+/** Default visual insets for the minimal widget on full-size canvases. */
+export const MINIMAL_DEFAULT_LEFT = 56;
+export const MINIMAL_DEFAULT_BOTTOM = 140;
+
 export function fitOverlayModule(options: {
   x: number;
   y: number;
@@ -81,6 +85,9 @@ export function fitOverlayModule(options: {
   position: string;
   isDefault: boolean;
   dockSide?: "left" | "right" | null;
+  /** Unscaled overflow of the cover beyond the widget's left and bottom edges. */
+  coverLeftOverflow?: number;
+  coverBottomOverflow?: number;
 }): { x: number; y: number; scale: number } {
   const vw = Math.max(1, options.viewportWidth);
   const vh = Math.max(1, options.viewportHeight);
@@ -94,7 +101,12 @@ export function fitOverlayModule(options: {
   const visualHeight = height * scale;
   let { x, y } = options;
 
-  if (options.isDefault) {
+  if (options.isDefault && !compact && options.position === "bottom-left") {
+    const leftOverflow = Math.max(0, options.coverLeftOverflow ?? 0);
+    const bottomOverflow = Math.max(0, options.coverBottomOverflow ?? 0);
+    x = MINIMAL_DEFAULT_LEFT + leftOverflow * scale;
+    y = vh - MINIMAL_DEFAULT_BOTTOM - (height + bottomOverflow) * scale;
+  } else if (options.isDefault) {
     if (options.position === "center" && (compact || scale < requested)) {
       x = (vw - visualWidth) / 2;
       y = (vh - visualHeight) / 2;

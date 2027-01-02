@@ -69,6 +69,32 @@ function clampVelocity(value: number): number {
   return Math.max(-MAX_VELOCITY, Math.min(MAX_VELOCITY, value));
 }
 
+function measureMinimalVisualBounds(anchor: HTMLElement, widget: HTMLElement) {
+  const transform = getComputedStyle(anchor).transform;
+  const currentScale = transform && transform !== "none" ? new DOMMatrixReadOnly(transform).a : 1;
+  if (!Number.isFinite(currentScale) || currentScale <= 0) {
+    return { height: widget.offsetHeight, leftOverflow: 0, bottomOverflow: 0 };
+  }
+  const origin = anchor.getBoundingClientRect();
+  const box = widget.getBoundingClientRect();
+  let left = box.left;
+  let bottom = box.bottom;
+  const cover = widget.querySelector<HTMLElement>(".sr-mini-cover");
+  if (cover) {
+    const coverRect = cover.getBoundingClientRect();
+    if (coverRect.width > 0 && coverRect.height > 0) {
+      left = Math.min(left, coverRect.left);
+      bottom = Math.max(bottom, coverRect.bottom);
+    }
+  }
+  const height = (box.bottom - origin.top) / currentScale;
+  return {
+    height: height > 0 ? height : widget.offsetHeight,
+    leftOverflow: Math.max(0, (origin.left - left) / currentScale),
+    bottomOverflow: Math.max(0, (bottom - box.bottom) / currentScale),
+  };
+}
+
 export function useModuleDrag(options: {
   position: OverlayPosition;
   coverVisible: boolean;
@@ -132,14 +158,21 @@ export function useModuleDrag(options: {
     let y = item.y.value;
     const widget = el.querySelector<HTMLElement>(":scope > .sr-mini-widget");
     if (widget && widget.offsetWidth > 0 && widget.offsetHeight > 0) {
+      const isDefault = !placementsRef.current[id] && !dragRef.current;
+      const visual =
+        isDefault && positionRef.current === "bottom-left" && window.innerWidth >= 960 && window.innerHeight >= 540
+          ? measureMinimalVisualBounds(el, widget)
+          : null;
       const fitted = fitOverlayModule({
         x, y, scale,
         width: widget.offsetWidth,
-        height: widget.offsetHeight,
+        height: visual?.height ?? widget.offsetHeight,
+        coverLeftOverflow: visual?.leftOverflow,
+        coverBottomOverflow: visual?.bottomOverflow,
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
         position: positionRef.current,
-        isDefault: !placementsRef.current[id] && !dragRef.current,
+        isDefault,
         dockSide: dragRef.current ? null : placementsRef.current[id]?.dockSide,
       });
       x = fitted.x;

@@ -404,3 +404,10 @@
   font-weight: 500;
   color: var(--sr-text-muted);
 }
+
+/* Full-size canvases: 410px minimal widget; compact OBS sources keep their previous width. */
+@media (min-width: 960px) and (min-height: 540px) {
+  .overlay-root .sr-mini-widget {
+    width: 410px;
+  }
+}
