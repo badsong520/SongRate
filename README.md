@@ -1,6 +1,6 @@
 # SongRate 标准版（Standard Edition）
 
-![Release v1.1.1](https://img.shields.io/badge/Release-v1.1.1-brightgreen)
+![Release v1.1.2](https://img.shields.io/badge/Release-v1.1.2-brightgreen)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 ![Windows x64](https://img.shields.io/badge/Windows-x64%20portable-informational)
 
@@ -112,7 +112,7 @@ npm run build:win   # 生成 release/SongRate-win-x64.zip
 - **Windows 系统媒体**：QQ 音乐、网易云、Spotify 等向系统报告曲目的播放器可零额外安装使用；SMTC 不提供歌词，SongRate 会从 [LRCLIB](https://lrclib.net) 自动补全同步歌词。
 - **Now Playing**：[Widdit/now-playing-service](https://github.com/Widdit/now-playing-service)，地址 `http://127.0.0.1:9863`。
 - **网页播放器**：用 SongRate Companion 扩展，或控制台里的网页抓歌脚本。
-- 没有连上音乐时，挂件显示干净的待机状态：经典黑曜黑胶封面，歌名和歌词为「无」，进度 `0:00 / 0:00`，不会出现演示歌曲或假数据。
+- 未播放音乐时，挂件显示待机状态：默认黑胶封面，歌名与歌词为「无」，进度 `0:00 / 0:00`。
 
 ## SongRate Companion 浏览器扩展（v0.3.0）
 

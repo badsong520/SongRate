@@ -1,6 +1,6 @@
 # SongRate AI setup
 
-> 当前版本为 **SongRate 标准版 `v1.1.1`**。This is **SongRate Standard Edition `v1.1.1`**.
+> 当前版本为 **SongRate 标准版 `v1.1.2`**。This is **SongRate Standard Edition `v1.1.2`**.
 This file is for an AI assistant that is configuring SongRate on the user's machine. Follow it exactly. Never print, log, or repeat secrets such as `SESSDATA` or an Euler / TikTok API key. If a secret is already stored, refer to it only as set or unset.
 
 SongRate listens on `127.0.0.1:8787` after `npm start` or the Windows portable app.

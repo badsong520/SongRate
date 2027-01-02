@@ -5,7 +5,7 @@
 
 This file records notable changes to SongRate Standard Edition (`main`), following Keep a Changelog.
 
-## [Unreleased]
+## [v1.1.2] — 2027-01-02
 
 ### Fixed / 修复
 
@@ -17,6 +17,8 @@ This file records notable changes to SongRate Standard Edition (`main`), followi
 - CI 在 `ubuntu-latest` 与 `windows-latest` 上运行，并增加 `npm run typecheck`。
 - 升级开发依赖（vitest、vite、electron、electron-builder 等）。
 - 按模块拆分控制台 `DashboardApp.tsx`，界面与交互保持不变。
+- 补齐 `CHANGELOG.md` 中 `v1.1.0` 与 `v1.1.1` 的记录。
+- 标准版 README（中文、`README.zh-CN.md` 与英文）待机状态说明改为描述未播放音乐时挂件的显示内容。
 
 ## [v1.1.1] — 2027-01-02
 

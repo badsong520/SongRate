@@ -1,6 +1,6 @@
 # SongRate Standard Edition
 
-![Release v1.1.1](https://img.shields.io/badge/Release-v1.1.1-brightgreen)
+![Release v1.1.2](https://img.shields.io/badge/Release-v1.1.2-brightgreen)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 ![Windows x64](https://img.shields.io/badge/Windows-x64%20portable-informational)
 
@@ -110,7 +110,7 @@ External tools can push chat to `POST http://127.0.0.1:8787/api/chat/ingest` or 
 - **Windows media sessions (SMTC)**: works without extra installs for QQ Music, NetEase, Spotify and other players that report to Windows. SMTC has no lyrics, so SongRate fills in synced lyrics from [LRCLIB](https://lrclib.net).
 - **Now Playing**: [Widdit/now-playing-service](https://github.com/Widdit/now-playing-service) at `http://127.0.0.1:9863`.
 - **Web players**: the SongRate Companion extension, or the web player script from the dashboard.
-- When no music is connected, the widget shows a clean idle state: the Classic Obsidian vinyl, 「无」 for title and lyrics, and `0:00 / 0:00`. No demo songs or fake data appear.
+- When no music is playing, the overlay stays in idle state: default vinyl cover, 「无」 for title and lyrics, and `0:00 / 0:00`.
 
 ## SongRate Companion browser extension (v0.3.0)
 
