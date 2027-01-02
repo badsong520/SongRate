@@ -8,7 +8,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { basename, dirname, join } from "node:path";
 import { buildOverlayUrl } from "../shared/overlayUrl.js";
 import { shortLiveLinkHint } from "../shared/roomId.js";
-import type { ChatEvent, LiveState, ScoreLogItem } from "../shared/types.js";
+import type { ChatEvent, LiveState, PlaybackSnapshot, ScoreLogItem } from "../shared/types.js";
 import { AdapterSessionGuard } from "./chat/adapterGuard.js";
 import { BilibiliChatAdapter } from "./chat/bilibili.js";
 import { DouyinBridgeAdapter, buildDouyinWsUrl } from "./chat/douyin.js";
@@ -232,7 +232,12 @@ export async function createSongRateApp(options?: {
         reason: decision.reason,
       };
       recordChat(event, log);
-      runtimeLog.log("chat.duplicate", { platform: event.platform, reason: decision.reason });
+      runtimeLog.log("chat.duplicate", {
+        platform: event.platform,
+        userId: event.userId,
+        username: event.username,
+        reason: decision.reason,
+      });
       broadcast();
       return log;
     }
@@ -249,14 +254,20 @@ export async function createSongRateApp(options?: {
         accepted: log.accepted,
         reason: log.reason,
       });
-    } else {
-      runtimeLog.log("rating.vote", { platform: event.platform, score: log.score, accepted: log.accepted, reason: log.reason });
     }
+    runtimeLog.log("rating.vote", {
+      platform: event.platform,
+      userId: event.userId,
+      username: event.username,
+      score: log.score,
+      accepted: log.accepted,
+      reason: log.reason,
+    });
     broadcast();
     return log;
   };
 
-  const enrichExplicitSourceLyrics = (snapshot: ReturnType<MusicSource["getSnapshot"]>) => {
+  const enrichExplicitSourceLyrics = (snapshot: PlaybackSnapshot) => {
     const source = settingsStore.get().musicSource;
     if (source !== "smtc" && source !== "now-playing") return snapshot;
     if (!snapshot.track || snapshot.lyric?.hasLyric) return snapshot;
@@ -264,9 +275,47 @@ export async function createSongRateApp(options?: {
     return lyric.hasLyric ? { ...snapshot, lyric } : snapshot;
   };
 
+  let lastLoggedTrackKey: string | null = null;
+  let lastLoggedTrack: { title: string; artist: string } | null = null;
+  const observedTrackKey = (playback: PlaybackSnapshot): string => {
+    const ended = !playback.track || playback.state === "stopped" || playback.state === "none";
+    if (ended || !playback.track) return "";
+    return `${playback.track.source}::${playback.track.id}::${playback.track.title}::${playback.track.artist}`;
+  };
+  const noteTrackChange = (playback: PlaybackSnapshot) => {
+    const key = observedTrackKey(playback);
+    if (lastLoggedTrackKey === null) {
+      lastLoggedTrackKey = key;
+      lastLoggedTrack = key && playback.track ? { title: playback.track.title, artist: playback.track.artist } : null;
+      if (!key) return;
+      runtimeLog.log("playback.track_change", {
+        fromTitle: null,
+        fromArtist: null,
+        toTitle: playback.track?.title ?? null,
+        toArtist: playback.track?.artist ?? null,
+        source: playback.track?.source ?? null,
+        positionMs: playback.positionMs,
+      });
+      return;
+    }
+    if (key === lastLoggedTrackKey) return;
+    const ended = !key;
+    runtimeLog.log("playback.track_change", {
+      fromTitle: lastLoggedTrack?.title ?? null,
+      fromArtist: lastLoggedTrack?.artist ?? null,
+      toTitle: ended ? null : playback.track?.title ?? null,
+      toArtist: ended ? null : playback.track?.artist ?? null,
+      source: ended ? null : playback.track?.source ?? null,
+      positionMs: playback.positionMs,
+    });
+    lastLoggedTrackKey = key;
+    lastLoggedTrack = !ended && playback.track ? { title: playback.track.title, artist: playback.track.artist } : null;
+  };
+
   const currentState = (): LiveState => {
     const now = Date.now();
     const playback = enrichExplicitSourceLyrics(music.getSnapshot());
+    noteTrackChange(playback);
     engine.observePlayback(playback, now);
     const snap = engine.snapshot(now);
     persistLeaderboard("state");
@@ -701,6 +750,27 @@ export async function createSongRateApp(options?: {
         .send("Frontend is not built yet. Run npm run build, or use Vite on port 5173 during development.");
     });
   }
+
+  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    const parseError = err as { status?: number; statusCode?: number; type?: string; name?: string };
+    const status = parseError.status ?? parseError.statusCode;
+    const isBadJson =
+      parseError.type === "entity.parse.failed" ||
+      (err instanceof SyntaxError && status === 400) ||
+      (status === 400 && parseError.type === "entity.parse.failed");
+    if (isBadJson) {
+      res.status(400).json({ ok: false, error: "Invalid JSON" });
+      return;
+    }
+    const message = err instanceof Error ? err.message : "unknown error";
+    runtimeLog.log("server.error", { message: message.replace(/\/[^\s]*/g, "").slice(0, 200) });
+    console.error("SongRate request failed:", message.slice(0, 200));
+    res.status(500).json({ ok: false, error: "Internal server error" });
+  });
 
   const server = createServer(app);
   const liveWss = new WebSocketServer({ noServer: true });

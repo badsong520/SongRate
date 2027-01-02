@@ -340,18 +340,21 @@ export class RatingEngine {
   }
 
   skipRating(now: number): boolean {
+    // During-song: a visible result card is dismissed first, even if the next song
+    // is already collecting votes in the background. Skipping must not discard that round.
+    if (this.isLiveMode() && this.finalRating) {
+      this.finalRating = null;
+      this.activateLiveMode(now);
+      this.openLiveIfReady(now);
+      return true;
+    }
     if (this.session) {
       this.lockSession(now, true);
       return true;
     }
     if (this.finalRating) {
       this.finalRating = null;
-      if (this.isLiveMode()) {
-        this.activateLiveMode(now);
-        this.openLiveIfReady(now);
-      } else {
-        this.startNextQueued(now);
-      }
+      this.startNextQueued(now);
       return true;
     }
     return false;
@@ -393,9 +396,13 @@ export class RatingEngine {
 
   snapshot(now: number): EngineSnapshot {
     this.tick(now);
+    // A background during-song round may already be collecting votes while the previous
+    // song's result card is still on screen. Keep presenting that result until it expires
+    // or is skipped, so the overlay does not flash over to the new song early.
+    const showingFinal = this.finalRating !== null;
     return {
-      phase: this.session ? "rating" : this.finalRating ? "settlement" : "docked",
-      rating: this.session ? this.toActiveRating(this.session, now) : null,
+      phase: showingFinal ? "settlement" : this.session ? "rating" : "docked",
+      rating: showingFinal ? null : this.session ? this.toActiveRating(this.session, now) : null,
       finalRating: this.finalRating,
       queuedCount: this.queue.length,
       leaderboard: this.rankedLeaderboard(),
@@ -613,7 +620,8 @@ export class RatingEngine {
   }
 
   private openLiveIfReady(now: number): void {
-    if (this.session || this.finalRating) return;
+    if (this.session) return;
+    // Do not wait for the previous result card: the next song starts collecting in the background.
     if (!this.observed || !this.observed.playing || this.observed.liveHandled) return;
     this.startLiveSession(this.observed.track, now);
   }
@@ -647,7 +655,9 @@ export class RatingEngine {
   }
 
   private startLiveSession(track: TrackInfo, now: number, manual = false): void {
+    const keepFinal = !manual ? this.finalRating : null;
     this.startSession(track, now);
+    if (keepFinal) this.finalRating = keepFinal;
     if (this.session && manual) this.session.manual = true;
     const session = this.session as RatingSession | null;
     if (!session) return;
@@ -677,6 +687,11 @@ export class RatingEngine {
     if (this.session && sameTrack(this.session.track, target)) {
       // Explicit manual start: lift the track-switch cooldown for this round.
       this.session.manual = true;
+      if (this.finalRating) {
+        // The round is already collecting behind the previous result card; reveal it.
+        this.finalRating = null;
+        return { ok: true, reason: "started", sessionId: this.session.sessionId };
+      }
       return { ok: false, reason: "already-active", sessionId: this.session.sessionId };
     }
     if (this.session) this.closeLiveSession(now, true);
@@ -752,7 +767,10 @@ export class RatingEngine {
     }
 
     if (quietEmpty) {
-      this.finalRating = null;
+      // A 0-vote round must not wipe a previous song's result card that is still on screen.
+      if (!(this.finalRating && now < this.finalRating.hideAt)) {
+        this.finalRating = null;
+      }
       this.session = null;
       this.startNextQueued(now);
       return;

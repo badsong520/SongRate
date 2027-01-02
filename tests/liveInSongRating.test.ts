@@ -125,17 +125,20 @@ describe("live in-song rating", () => {
     expect(settlement.leaderboard).toHaveLength(1);
     expect(settlement.leaderboard[0]).toMatchObject({ rank: 1, track: A, average: 9 });
 
+    // The next song starts collecting in the background while the previous result card is still shown.
     expect(engine.ingestChat(vote("1", "3", 20_000), 20_000)).toMatchObject({
-      accepted: false,
-      reason: "no-active-rating",
+      accepted: true,
+      reason: "accepted",
     });
+    expect(engine.snapshot(20_000)).toMatchObject({ phase: "settlement", rating: null });
+    expect(engine.snapshot(20_000).finalRating?.track.id).toBe("A");
     engine.observePlayback(playback(B, 24_999, "playing", 9_999), 24_999);
     expect(engine.snapshot(24_999).phase).toBe("settlement");
 
     const next = engine.snapshot(25_000);
     expect(next.phase).toBe("rating");
     expect(next.finalRating).toBeNull();
-    expect(next.rating).toMatchObject({ track: B, voterCount: 0, startedAt: 25_000 });
+    expect(next.rating).toMatchObject({ track: B, voterCount: 1, average: 3, startedAt: 15_000 });
     expect(next.rating!.endsAt).toBeGreaterThanOrEqual(15_000 + 180_000);
 
     expect(engine.ingestChat(vote("1", "7", 26_000), 26_000).accepted).toBe(true);
