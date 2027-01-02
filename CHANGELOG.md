@@ -2,7 +2,7 @@
 
 本文件记录 SongRate 极简版（`minimal` 分支）的重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased]
+## [v1.1.2-minimal-release] — 2027-01-02
 
 ### Fixed / 修复
 
@@ -14,6 +14,7 @@
 - CI 在 `ubuntu-latest` 与 `windows-latest` 上运行，并增加 `npm run typecheck`。
 - 升级开发依赖（vitest、vite、electron、electron-builder 等）。
 - 按模块拆分控制台 `DashboardApp.tsx`，界面与交互保持不变。
+- 补齐 `CHANGELOG.md` 中 `v1.1.0` 与 `v1.1.1` 的记录。
 
 ## [v1.1.1-minimal-release] — 2027-01-02
 
