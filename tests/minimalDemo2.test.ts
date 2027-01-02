@@ -117,7 +117,7 @@ describe("zero fake songs / votes in production idle state", () => {
     const app = await createSongRateApp({ port: 0, host: "127.0.0.1", settingsPath: join(dir, "settings.json"), demoMode: false });
     try {
       const health = (await (await fetch("http://127.0.0.1:" + app.port + "/api/health")).json()) as { version: string };
-      expect(health.version).toBe("1.1.2-minimal-release");
+      expect(health.version).toBe("1.1.3-minimal-release");
     } finally {
       await app.close();
     }
@@ -178,7 +178,7 @@ describe("version check", () => {
       const res = await fetch("http://127.0.0.1:" + app.port + "/api/version/check");
       expect(res.status).toBe(200);
       const body = (await res.json()) as { currentVersion: string; hasUpdate: boolean };
-      expect(body.currentVersion).toBe("1.1.2-minimal-release");
+      expect(body.currentVersion).toBe("1.1.3-minimal-release");
       expect(typeof body.hasUpdate).toBe("boolean");
     } finally {
       await app.close();

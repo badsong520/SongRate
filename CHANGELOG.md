@@ -2,6 +2,22 @@
 
 本文件记录 SongRate 极简版（`minimal` 分支）的重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [v1.1.3-minimal-release] — 2027-01-02
+
+### Fixed / 修复
+
+- **切歌后结果卡展示期间继续收新歌分数**：在「边播边打分」（`during-song`）模式下，切到新歌后立即在后台开启新歌的实时评分轮次（原有 5 秒防串分冷却仍然生效），画面继续展示上一首的结果卡；结果卡到期或被跳过后，切换到新歌已经累计的分数和票数。此前这段展示期间（默认 30 秒）新歌开头的打分不会被计入。
+- **畸形 JSON 请求不再返回堆栈**：新增 Express 统一错误处理。无法解析的 JSON 请求返回 `400 {"ok":false,"error":"Invalid JSON"}`，响应中不再包含错误堆栈或本机文件路径。
+
+### Changed / 变更
+
+- **运行日志补充观众与切歌记录**：全平台的 `rating.vote` 以及 `chat.duplicate` 现在记录 `userId` 与 `username`；切歌时单独写入 `playback.track_change` 事件，便于排查丢票和重复计票。
+
+- **Keep collecting the next song's scores while the previous result card is shown**: in rate-while-playing mode (`during-song`), switching tracks now opens the new song's live rating round in the background immediately (the existing 5-second track-switch cooldown still applies), while the overlay keeps showing the previous song's result card. When that card expires or is skipped, the overlay switches to the score and vote count already collected for the new song. Previously, scores sent for the new song during this display period (30 seconds by default) were not counted.
+- **Malformed JSON no longer returns a stack trace**: a shared Express error handler now answers unparseable JSON with `400 {"ok":false,"error":"Invalid JSON"}`, without a stack trace or local file paths.
+
+- **Runtime logs now include viewer and track-change details**: `rating.vote` on every platform, and `chat.duplicate`, now record `userId` and `username`. Track changes are written as a separate `playback.track_change` event, which makes missing or duplicate votes easier to trace.
+
 ## [v1.1.2-minimal-release] — 2027-01-02
 
 ### Fixed / 修复

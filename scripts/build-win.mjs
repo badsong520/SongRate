@@ -73,7 +73,7 @@ writeFileSync(
 writeFileSync(
   join(outDir, "README.txt"),
   [
-    "SongRate 极简版 v1.1.2-minimal-release — Windows x64 免安装包 / Minimal Edition portable",
+    "SongRate 极简版 v1.1.3-minimal-release — Windows x64 免安装包 / Minimal Edition portable",
     "",
     "1. 双击 Start-SongRate-Minimal.bat 或 SongRate-Minimal.exe",
     "2. 打开控制台 http://127.0.0.1:8787/dashboard ，粘贴任意直播间链接（B 站 / 抖音 / Twitch / TikTok）并连接",
