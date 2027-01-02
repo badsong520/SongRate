@@ -2,6 +2,18 @@
 
 本文件记录 SongRate 极简版（`minimal` 分支）的重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [v1.2.0-minimal-release] — 2027-01-02
+
+### Added & Changed / 新增与改进
+
+- **控制台界面全面升级（v8.1）**：重构本地控制台视觉体系，采用四层暗色纵深面板、双层倒角边与严格同心圆角，引入真实 `@radix-ui/themes` 与 `lucide-react` 组件；内置离线 `Inter`、`Noto Sans SC`、`JetBrains Mono` 可变字体（400/500/600 真实字重，无需联网或回退系统默认字体）；同步统一高级选项抽屉、使用说明与连接直播间弹窗、暗玻璃 Toast 提示，并补齐分段控件与主按钮的阻尼微动效以及 `1280×720` 与窄屏自适应布局。
+- **1920×1080 观众视角默认挂件布局优化**：调整默认挂件位置至左下偏上（距左 `56px`、距底 `140px`，默认宽 `410px`），避开手机横屏底部播放控制栏与游戏快捷栏，投票气泡动画保持默认开启，继续严守 0 排行榜的极简定位。
+- **预览背景与细节打磨**：更新月夜剪影预览背景图，优化直连输入框占位文案与预览底栏按钮间距。
+
+- **Dashboard UI overhaul (v8.1)**: rebuilt the local dashboard with four-layer dark depth, double-bevel edges, strict concentric radii, real `@radix-ui/themes` and `lucide-react` components, and bundled offline variable fonts (`Inter`, `Noto Sans SC`, `JetBrains Mono`); unified the Advanced Options drawer, Help & Connect modals, and dark-glass Toasts, with damped micro-interactions and responsive layout down to `1280×720` and narrow viewports.
+- **Viewer-oriented 1920×1080 default overlay layout**: positioned the default overlay at bottom-left (`left: 56px`, `bottom: 140px`, default width `410px`) to stay clear of mobile landscape player bars and game HUDs, with vote-bubble animations enabled by default and zero leaderboard clutter.
+- **Preview backdrop & polish**: updated the moonlit preview backdrop and refined direct-connect input placeholder and preview footer button spacing.
+
 ## [v1.1.3-minimal-release] — 2027-01-02
 
 ### Fixed / 修复

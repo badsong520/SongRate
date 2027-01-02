@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { Button } from "@radix-ui/themes";
+import { HelpCircle } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Language, RatingSettings } from "../../shared/types";
 import { buildWebBridgeUserscript } from "../../shared/webBridgeScript";
@@ -59,6 +61,10 @@ export function DashboardHelp({ lang, ready, obsUrl, origin, rating, idleReturnS
   const initialized = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const [activeHelpSection, setActiveHelpSection] = useState("start");
+  const [navIndicator, setNavIndicator] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const navJumpRef = useRef<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const viewRef = useRef<View>(null);
   viewRef.current = view;
@@ -264,7 +270,35 @@ export function DashboardHelp({ lang, ready, obsUrl, origin, rating, idleReturnS
   ];
   const guideStep = guide[step] ?? guide[0]!;
 
+  useEffect(() => {
+    if (view !== "manual") return;
+    setActiveHelpSection("start");
+    navJumpRef.current = null;
+  }, [view]);
+
+  useLayoutEffect(() => {
+    if (view !== "manual") {
+      setNavIndicator(null);
+      return;
+    }
+    const nav = navRef.current;
+    if (!nav) return;
+    const measure = () => {
+      const active = nav.querySelector<HTMLElement>('button[aria-current="location"]');
+      if (!active) return;
+      const next = { left: active.offsetLeft, top: active.offsetTop, width: active.offsetWidth, height: active.offsetHeight };
+      setNavIndicator((prev) => prev && prev.left === next.left && prev.top === next.top && prev.width === next.width && prev.height === next.height ? prev : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    for (const button of nav.querySelectorAll("button")) observer.observe(button);
+    return () => observer.disconnect();
+  }, [view, activeHelpSection, lang]);
+
   const jump = (id: string) => {
+    setActiveHelpSection(id);
+    navJumpRef.current = id;
     const target = dialogRef.current?.querySelector<HTMLElement>(`[data-help-section="${id}"]`);
     const body = bodyRef.current;
     if (!target || !body) return;
@@ -284,21 +318,20 @@ export function DashboardHelp({ lang, ready, obsUrl, origin, rating, idleReturnS
 
   return (
     <>
-      <button
+      <Button
         ref={triggerRef}
         type="button"
+        variant="ghost"
+        color="gray"
+        size="2"
         className="help-trigger"
         aria-haspopup="dialog"
         aria-expanded={view === "manual"}
         onClick={() => setView("manual")}
       >
-        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <circle cx="8" cy="8" r="6.25" stroke="currentColor" strokeWidth="1.3" />
-          <path d="M6.35 6.1a1.7 1.7 0 0 1 3.3.55c0 1.15-1.65 1.35-1.65 2.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-          <circle cx="8" cy="11.3" r=".75" fill="currentColor" />
-        </svg>
+        <HelpCircle size={15} strokeWidth={1.5} />
         {t("使用说明", "User Guide")}
-      </button>
+      </Button>
 
       {view &&
         createPortal(
@@ -333,7 +366,14 @@ export function DashboardHelp({ lang, ready, obsUrl, origin, rating, idleReturnS
                       </svg>
                     </button>
                   </div>
-                  <nav className="help-nav" aria-label={t("说明目录", "Guide contents")}>
+                  <nav ref={navRef} className="help-nav" aria-label={t("说明目录", "Guide contents")}>
+                    {navIndicator && (
+                      <span
+                        className="help-nav-indicator"
+                        aria-hidden="true"
+                        style={{ width: navIndicator.width, height: navIndicator.height, transform: `translate(${navIndicator.left}px, ${navIndicator.top}px)` }}
+                      />
+                    )}
                     {[
                       ["start", t("快速上手", "Quick start")],
                       ["widget", t("挂件玩法", "Widget")],
@@ -341,12 +381,39 @@ export function DashboardHelp({ lang, ready, obsUrl, origin, rating, idleReturnS
                       ["faq", t("常见问题", "Troubleshooting")],
                       ["ai", t("AI 配置", "AI setup")],
                     ].map(([id, label]) => (
-                      <button type="button" key={id} onClick={() => jump(id!)}>{label}</button>
+                      <button type="button" key={id} aria-current={activeHelpSection === id ? "location" : undefined} onClick={() => jump(id!)}>{label}</button>
                     ))}
                   </nav>
                 </div>
 
-                <div className="help-body" ref={bodyRef}>
+                <div
+                  className="help-body"
+                  ref={bodyRef}
+                  onWheel={() => { navJumpRef.current = null; }}
+                  onTouchStart={() => { navJumpRef.current = null; }}
+                  onPointerDown={() => { navJumpRef.current = null; }}
+                  onKeyDown={() => { navJumpRef.current = null; }}
+                  onScroll={(event) => {
+                    const body = event.currentTarget;
+                    const bodyTop = body.getBoundingClientRect().top;
+                    const sections = Array.from(body.querySelectorAll<HTMLElement>("[data-help-section]"));
+                    const atBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
+                    const locked = navJumpRef.current;
+                    if (locked) {
+                      const target = sections.find((section) => section.dataset.helpSection === locked);
+                      if (!target) return;
+                      const desired = Math.max(0, Math.min(body.scrollHeight - body.clientHeight, target.getBoundingClientRect().top - bodyTop + body.scrollTop - 8));
+                      if (Math.abs(body.scrollTop - desired) <= 2) navJumpRef.current = null;
+                      return;
+                    }
+                    let current = sections[0]?.dataset.helpSection ?? "start";
+                    for (const section of sections) {
+                      if (section.getBoundingClientRect().top - bodyTop <= 24) current = section.dataset.helpSection ?? current;
+                    }
+                    if (atBottom && body.scrollTop > 0) current = sections[sections.length - 1]?.dataset.helpSection ?? current;
+                    setActiveHelpSection(current);
+                  }}
+                >
                   <section className="help-section" data-help-section="start">
                     <h3>{t("3 步快速上手", "Quick start in 3 steps")}</h3>
                     <ol className="help-steps">

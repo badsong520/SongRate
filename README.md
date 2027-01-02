@@ -1,6 +1,6 @@
 # SongRate 极简版（Minimal Edition）
 
-![Release v1.1.3-minimal-release](https://img.shields.io/badge/Release-v1.1.3--minimal--release-brightgreen)
+![Release v1.2.0-minimal-release](https://img.shields.io/badge/Release-v1.2.0--minimal--release-brightgreen)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 ![Windows x64](https://img.shields.io/badge/Windows-x64%20portable-informational)
 
