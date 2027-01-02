@@ -1,6 +1,6 @@
 # SongRate 极简版 (Minimal Edition) — AI 全自动操作指南
 
-> **Demo 2 测试版提示**：当前为 `v0.2.0-minimal-demo` 测试版（Pre-release）。所有接口均为本地 HTTP/WebSocket，默认运行在 `http://127.0.0.1:8787`（可通过 `SONGRATE_PORT` 环境变量覆盖）。正式模式默认关闭模拟投票（`demoMode: false`）。
+> **当前版本**：SongRate 极简版 `v1.1.1-minimal-release`。所有接口均为本地 HTTP/WebSocket，默认运行在 `http://127.0.0.1:8787`（可通过 `SONGRATE_PORT` 环境变量覆盖）。正式模式默认关闭模拟投票（`demoMode: false`）。
 
 这份文档专为 **AI 助手 / 自动化 Agent** 编写，目标是让对面 AI **零猜测、3 步内完成启动、连直播间、连音乐、配置挂件与排障**。
 
@@ -85,6 +85,8 @@ http://127.0.0.1:8787/overlay?ratingIndicator=rocket&ratingStyle=line-glass&cove
 ## 四、3 秒排障与日志诊断
 
 1. **看实时状态与最近 5 条原始弹幕**：`GET http://127.0.0.1:8787/api/state`
+   - `/api/state` 里的配置已脱敏：已保存的 B 站 SESSDATA 和 TikTok API Key 只显示为 `********`。AI 只读这个接口。
+   - **不要读取** `GET /api/config` 或 `GET /api/settings`：这两个接口会返回完整配置，包含 B 站 SESSDATA 和 TikTok API Key 等密钥，不要把它们交给 AI。
    - 检查 `adapters` 中的 `status` 和 `diagnostics`（`packetsReceived` / `danmuCount` / `authMode` / `lastError`）。
    - 检查 `recentMessages` 和 `lastChatReceivedAt`：直播间发一条 `1`，1 秒内应出现。
    - 检查 `playback.track` 和 `playback.lyric.hasLyric`。

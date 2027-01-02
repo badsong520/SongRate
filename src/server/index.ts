@@ -1,3 +1,4 @@
+import { isTrustedRequest } from "./originGuard.js";
 import { detectShortLiveLink, parseLiveUrl, shortLiveLinkHint } from "../shared/liveUrlParser.js";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -141,9 +142,17 @@ export async function createSongRateApp(options?: {
   };
 
   const app = express();
-  app.use(express.json({ limit: "1mb" }));
+  const bindHost = options?.host ?? HOST;
   app.use((req, res, next) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    // Web-player userscripts run on music sites, so only this endpoint is open cross-origin.
+    const openIngest = req.path === "/api/music/ingest";
+    if (!openIngest && !isTrustedRequest(req, bindHost)) {
+      res.status(403).json({ ok: false, error: "Forbidden origin" });
+      return;
+    }
+    const allowOrigin = openIngest ? "*" : req.headers.origin;
+    if (allowOrigin) res.setHeader("Access-Control-Allow-Origin", allowOrigin);
+    res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,OPTIONS");
     if (req.method === "OPTIONS") {
@@ -156,6 +165,7 @@ export async function createSongRateApp(options?: {
     }
     next();
   });
+  app.use(express.json({ limit: "1mb" }));
 
   const smtcSelection = () => {
     const connections = settingsStore.get().connections;
@@ -772,6 +782,10 @@ export async function createSongRateApp(options?: {
 
   server.on("upgrade", (request, socket, head) => {
     const url = request.url || "";
+    if (!isTrustedRequest(request, options?.host ?? HOST)) {
+      socket.destroy();
+      return;
+    }
     if (url.startsWith("/ws/live")) {
       liveWss.handleUpgrade(request, socket, head, (ws) => liveWss.emit("connection", ws, request));
       return;
