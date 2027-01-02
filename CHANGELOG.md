@@ -2,6 +2,50 @@
 
 本文件记录 SongRate 极简版（`minimal` 分支）的重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed / 修复
+
+- **分数范围与去重模式校验**：`mergeSettings` 现在只接受有限数字的 `minScore` / `maxScore`，取整后分别限制在 `0`–`99` 与 `1`–`100`，并保证 `minScore < maxScore`；非法值（如 `"x"`、`100000`、`minScore >= maxScore`）回退到原有有效范围或默认 `1`–`10`。`dedupeMode` 仅接受 `latest` / `first`。`PUT /api/settings`、`PUT /api/config` 与 `POST /api/settings/import` 均经过同一校验。
+- **损坏配置与榜单先备份**：`settings.json` 或 `leaderboard.json` 存在但无法解析时，先复制为 `.bak`（若已有 `.bak` 则写入带时间戳的 `.corrupt-<timestamp>.bak`），再回退默认值，避免下次保存静默覆盖 `SESSDATA`、房间号或历史榜单；同时写入 `console.warn` 与运行时日志，日志不包含文件原文。
+
+### Changed / 变更
+
+- CI 在 `ubuntu-latest` 与 `windows-latest` 上运行，并增加 `npm run typecheck`。
+- 升级开发依赖（vitest、vite、electron、electron-builder 等）。
+- 按模块拆分控制台 `DashboardApp.tsx`，界面与交互保持不变。
+
+## [v1.1.1-minimal-release] — 2027-01-02
+
+### Security / 安全修复
+
+- **本地接口跨站与 DNS 重绑定防护**：同步标准版 `originGuard` 来源校验，拦截陌生网页、`Origin: null` 及陌生 `Host` 对本地 HTTP API 与 WebSocket 的访问，保护 `/api/config` 中的 B 站 `SESSDATA` 与 TikTok API Key；本机、OBS、伴侣扩展、`/api/music/ingest` 网页抓歌脚本及抖音桥接照常放行。
+
+### Changed / 变更
+
+- 更新 `AI_SETUP.md` 与 `llms.txt` 至 `v1.1.1-minimal-release`，明确要求 AI 助手只读取已脱敏的 `GET /api/state`，不要读取 `/api/config` 或 `/api/settings`。
+
+## [v1.1.0-minimal-release] — 2026-12-30
+
+### Changed / 变更
+
+- **控制台 UI v3 重设计**：与标准版同步升级中性暗灰工具面板，1440px 满宽对齐、去掉按钮装饰 emoji、优化开关间距确保首屏完整露出高级选项。
+- **全离线字体与 CSS 统一**：内置 Geist、霞鹜文楷、Nunito 等离线字体，无外部字体请求。
+- 默认打分模式兜底同步为「边播边打分」（`during-song`），仍可按需切回。
+
+### Added / 新增
+
+- **六大边界状态兜底**：0 票不显示 `0.0`、超长歌名仅溢出时慢速跑马灯、高频弹幕 250ms 批处理防抖、断连柔和暖黄提示与控制台「重新检测」、以及「亮场兜底」开关。
+
+### Fixed / 修复
+
+- 同步核心修复：同曲重播自动合并累计票数与均分、0 票轮次短暂中断/退出 45 秒内续接不误开空白新轮次。
+- 完整画布默认安全边距调整为 `32px`。
+
+### Unchanged / 保持不变
+
+- 继续坚持无排行榜、无重特效的底部轻巧陪伴定位。
+
 ## [v1.0.0-minimal-release] — 2026-12-30
 
 ### Changed / 变更

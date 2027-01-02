@@ -2,12 +2,16 @@ name: CI
 
 on:
   push:
-    branches: [main, "cursor/**"]
+    branches: [main, minimal, "cursor/**"]
   pull_request:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,5 +19,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm install
+      - run: npm run typecheck
       - run: npm test
       - run: npm run build
